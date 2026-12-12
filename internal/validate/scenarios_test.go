@@ -209,6 +209,49 @@ var scenarios = map[string]func(*testing.T){
 		}
 	},
 
+	// file-format
+	"An identifier looks like a number": func(t *testing.T) {
+		only(t, alone(t, "rests_on: []\ndrawn_from:\n  - 4821\n"), Breach, "must be a string, not integer")
+		only(t, alone(t, "rests_on: []\ndrawn_from:\n  - \"4821\"\n"), Breach)
+	},
+	"A plain value looks like a date": func(t *testing.T) {
+		only(t, alone(t, "rests_on: []\ndrawn_from:\n  - 2026-12-08\n"), Breach)
+		history("trial", -1, step{"01", "trial", byHarness, ""})(t) // its timestamp has no quotes
+	},
+	"A key is written twice": faulty("source:", "source:\n  harness: other", "twice"),
+	"A file holds two documents": func(t *testing.T) {
+		only(t, alone(t, empty+"---\n"+empty), Breach, "more than one")
+	},
+	"A list is left blank": func(t *testing.T) {
+		only(t, alone(t, "rests_on: []\ndrawn_from:\n"), Breach, "drawn_from must be a list, not null")
+	},
+	"A timestamp is in lowercase":  faulty("2026-12-01T10:00:00Z", "2026-12-01t10:00:00z", "of the form"),
+	"A timestamp is a leap second": faulty("2026-12-01T10:00:00Z", "2026-11-30T23:59:60Z", "of the form"),
+	"A workspace id has a prefix": func(t *testing.T) {
+		f := workspace(t)
+		f["technes.yaml"] = strings.Replace(f["technes.yaml"], "id: ", "id: ws_", 1)
+		only(t, check(t, f.write(t)), Breach, "workspace.id")
+	},
+	"A version has a leading zero": func(t *testing.T) {
+		r := check(t, tree{"SKILL.md": strings.Replace(skillMD("a"), "0.1", "0.01", 1), "technes.yaml": empty}.writeAs(t, "a"))
+		only(t, r, Breach, "metadata.technes")
+	},
+	"An entry is blank": func(t *testing.T) {
+		only(t, alone(t, "rests_on: [\"  \"]\ndrawn_from: []\n"), Breach, "entry 1 of rests_on")
+	},
+	"An entry is repeated": func(t *testing.T) {
+		r := alone(t, "rests_on: [c, c]\ndrawn_from: []\n")
+		only(t, r, Breach)
+		only(t, r, Warning, "more than once")
+	},
+	"A skill claims a standing": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty+"standing: standing\n")
+		r := check(t, f.write(t))
+		only(t, r, Breach, "a/v1/a/technes.yaml", "standing key")
+		wantStanding(t, r.Versions[0], "")
+	},
+
 	// skill-reasons
 	"A skill's reasons are read": func(t *testing.T) {
 		only(t, alone(t, "rests_on: [a-claim]\ndrawn_from: [an-episode]\n"), Breach)
@@ -530,6 +573,21 @@ func undeclared(t *testing.T) (tree, []string) {
 	f.put("a", 1, empty)
 	f["skills/a/v1/a/SKILL.md"] = "---\nname: a\ndescription: A.\n---\n"
 	return f, []string{f.act("2026-12-01T10:00:00Z", 1, f.ref("a/v1/a"), "standing", byPerson, "")}
+}
+
+// faulty checks that a harness's act with something replaced is a breach, and
+// gives no standing.
+func faulty(old, with, breach string) func(*testing.T) {
+	return func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""})
+		if !strings.Contains(f[files[0]], old) {
+			t.Fatal("nothing to replace")
+		}
+		f[files[0]] = strings.Replace(f[files[0]], old, with, 1)
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[0], breach)
+		wantStanding(t, r.Versions[0], "")
+	}
 }
 
 // opaque checks that a reference is accepted whatever it names.

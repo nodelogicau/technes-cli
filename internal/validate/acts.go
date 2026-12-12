@@ -139,10 +139,9 @@ func (c *checker) act(file string, data []byte) *act {
 
 	a.timestamp = stringField(m, "timestamp", true, bad)
 	if a.timestamp != "" {
-		// Go has no leap seconds, which RFC 3339 allows at the end of a day.
-		t, err := time.Parse(time.RFC3339, strings.Replace(a.timestamp, "T23:59:60Z", "T23:59:59Z", 1))
+		t, err := time.Parse(time.RFC3339, a.timestamp)
 		if err != nil || !seconds.MatchString(a.timestamp) {
-			bad("timestamp %q is not an RFC 3339 time in UTC to the second, such as 2026-12-08T09:14:37Z", a.timestamp)
+			bad("timestamp %q is not a time of the form 2026-12-08T09:14:37Z", a.timestamp)
 		} else if t.After(c.now.Add(24 * time.Hour)) {
 			in(secSharding)("its timestamp is more than 24 hours later than now: %s", a.timestamp)
 		} else if t.After(c.now) {

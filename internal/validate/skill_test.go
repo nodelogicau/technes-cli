@@ -158,7 +158,10 @@ func TestReasons(t *testing.T) {
 		{"any order", "drawn_from: []\nrests_on: []\n", ""},
 		{"unknown key", empty + "colour: blue\n", ""},
 		{"comment", "# a note\n" + empty, ""},
-		{"opaque strings", "rests_on: ['not a uri', 2026-12-08, no]\ndrawn_from: [\" \"]\n", ""},
+		{"opaque strings", "rests_on: ['not a uri', 2026-12-08, no]\ndrawn_from: [a b]\n", ""},
+		{"blank entry", "rests_on: []\ndrawn_from: [\" \"]\n", "entry 1 of drawn_from must not be empty"},
+		{"standing key", empty + "standing: trial\n", "standing key"},
+		{"nested key twice", empty + "other: {a: {b: 1, b: 2}}\n", "twice"},
 		{"no rests_on", "drawn_from: []\n", "rests_on is missing"},
 		{"no drawn_from", "rests_on: []\n", "drawn_from is missing"},
 		{"null", "rests_on:\ndrawn_from: []\n", "rests_on must be a list, not null"},
@@ -204,7 +207,8 @@ func TestReasonsWarnings(t *testing.T) {
 	zeros := "@sha256:" + strings.Repeat("0", 64)
 	for yaml, want := range map[string]string{
 		"drawn_from: []\nrests_on: []\n":                                   "order of the table",
-		empty + "standing: trial\n":                                        "never recorded in a skill",
+		"rests_on: [c, c]\ndrawn_from: []\n":                               "more than once",
+		empty + "adapted_from: [a, a]\n":                                   "more than once",
 		empty + "supersedes: b/v1/b" + zeros + "\n":                        "unresolved",
 		empty + "supersedes: [c/v1/c" + zeros + ", b/v1/b" + zeros + "]\n": "predecessor first",
 		empty + "supersedes: [b/v1/b" + zeros + ", a/v1/a" + zeros + "]\n": "predecessor first",

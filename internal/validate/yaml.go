@@ -7,6 +7,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -37,7 +38,36 @@ func parseMapping(data []byte) (mapping, error) {
 	} else if !errors.Is(err, io.EOF) {
 		return mapping{}, fmt.Errorf("is not YAML: %w", err)
 	}
+	if err := uniqueKeys(doc.Content[0]); err != nil {
+		return mapping{}, err
+	}
 	return asMapping(doc.Content[0])
+}
+
+// uniqueKeys looks for a key that is twice in a mapping, at any depth. The
+// library doesn't when it decodes to nodes.
+func uniqueKeys(n *yaml.Node) error {
+	if n.Kind == yaml.MappingNode {
+		type key struct{ kind, value string }
+		seen := map[key]bool{}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := deref(n.Content[i])
+			if k.Kind != yaml.ScalarNode {
+				continue
+			}
+			id := key{typeOf(k), k.Value}
+			if seen[id] {
+				return fmt.Errorf("has the key %q twice in one mapping, on line %d", k.Value, k.Line)
+			}
+			seen[id] = true
+		}
+	}
+	for _, c := range n.Content {
+		if err := uniqueKeys(c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func asMapping(n *yaml.Node) (mapping, error) {
@@ -50,9 +80,6 @@ func asMapping(n *yaml.Node) (mapping, error) {
 		key := deref(n.Content[i])
 		if typeOf(key) != "string" {
 			return mapping{}, fmt.Errorf("has a key that is not a string on line %d", n.Content[i].Line)
-		}
-		if m.has(key.Value) {
-			return mapping{}, fmt.Errorf("has the key %q twice", key.Value)
 		}
 		m.keys = append(m.keys, key.Value)
 		m.values[key.Value] = n.Content[i+1]
@@ -110,7 +137,7 @@ func text(n *yaml.Node) (value, problem string) {
 	if t := typeOf(n); t != "string" {
 		return "", "must be a string, not " + t
 	}
-	if v := deref(n).Value; v != "" {
+	if v := deref(n).Value; strings.TrimSpace(v) != "" {
 		return v, ""
 	}
 	return "", "must not be empty"

@@ -238,7 +238,7 @@ func (c *checker) reasons(v *Version, file string, m mapping, inWorkspace bool) 
 		c.breach(file, secTechnes, "a skill's technes.yaml must not have a workspace key")
 	}
 	if m.has("standing") {
-		c.warn(file, secStanding, "standing is never recorded in a skill; this key has no meaning")
+		c.breach(file, secTechnes, "a skill's technes.yaml must not have a standing key")
 	}
 	for _, field := range []string{"rests_on", "drawn_from"} {
 		switch n := deref(m.values[field]); {
@@ -270,6 +270,10 @@ func (c *checker) entries(file, section, field string, n *yaml.Node) []string {
 		if problem != "" {
 			c.breach(file, section, "entry %d of %s %s", i+1, field, problem)
 			continue
+		}
+		// supersedes has a stricter rule of its own.
+		if field != "supersedes" && slices.Contains(out, s) {
+			c.warn(file, section, "%s names %q more than once", field, s)
 		}
 		out = append(out, s)
 	}

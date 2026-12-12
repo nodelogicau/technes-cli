@@ -88,7 +88,7 @@ without a guess.
 | An entry of `adapted_from` in the form of a version reference | It is opaque (feedback 19). |
 | Reasons are carried over only where relied on | That is a judgement. |
 | **Standing** | |
-| Standing is not recorded in a version's files | Only a `standing` key in its `technes.yaml` is noticed, as a warning. |
+| Standing is not recorded in a version's files | Only a `standing` key in its `technes.yaml` is checked, as the README says. |
 | **`ACT`** | |
 | `harness` is there whenever the person didn't act directly, and `model` only when one took part | The act doesn't show who really wrote it. |
 | Ids come from a monotonic counter | One id doesn't show how it was made. |

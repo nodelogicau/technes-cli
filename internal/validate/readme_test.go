@@ -62,12 +62,20 @@ func TestReadmeWorkspace(t *testing.T) {
 	has(t, r, Warning, "skills/search-web/v2/search-web", "names this version's digest")
 }
 
-// The root index as printed lists a sealed month, and one act.
+// The root index as printed lists a sealed month, and the three acts of the
+// layout. Two of those are not printed, and are as the index says.
 func TestReadmeIndex(t *testing.T) {
 	f := workspace(t)
 	f["skills/search-web/v1/search-web/SKILL.md"] = readme(t, "SKILL.md")
 	f["skills/search-web/v1/search-web/technes.yaml"] = readme(t, "v1.yaml")
 	f["acts/2026-12/act_01a254ee-fa17-7dda-b6d6-d7ea8f4d3e27.yaml"] = readme(t, "act.yaml")
+	ref := f.ref("search-web/v1/search-web")
+	for _, a := range [][3]string{
+		{"act_01a24429-f89e-7160-9ac3-55266f03675a", "drafted", "2026-12-05T03:05:31Z"},
+		{"act_01a2442a-71d7-73d9-a344-5bb31738f7d9", "trial", "2026-12-05T03:06:02Z"},
+	} {
+		f["acts/2026-12/"+a[0]+".yaml"] = "id: " + a[0] + "\ntype: act\nskill: " + ref + "\nstanding: " + a[1] + "\nsource:" + byHarness + "\ntimestamp: " + a[2] + "\n"
+	}
 	entries := ""
 	for i := range 14 {
 		entries += f.entryOf(f.act("2026-10-09T10:00:00Z", i, f.ref("search-web/v1/search-web"), "trial", byHarness, ""))

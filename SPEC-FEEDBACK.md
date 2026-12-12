@@ -173,6 +173,9 @@ was changed.
 
 **Could say.** "two decimal integers with no leading zeros, joined by a dot".
 
+**Settled.** *Declaration* says that the integers have no leading zeros, as the
+validator already had it.
+
 ## `technes.yaml`
 
 ### 8. YAML is named only as a reference, and types depend on it (blocking)
@@ -196,6 +199,10 @@ document in UTF-8 whose top level is a mapping with no repeated key. Types are
 those of the core schema, so an identifier that looks like a number must be
 quoted."
 
+**Settled.** *Conformance* says that every file the profile defines is one YAML
+1.2 document in UTF-8, read by the core schema, with no key twice at any depth.
+The validator now also finds a repeated key under a key it doesn't know.
+
 ### 9. A field written with nothing after it (minor)
 
 **Text.** "MUST hold both lists even when they are empty." (`technes.yaml`)
@@ -207,6 +214,9 @@ and in YAML it is null.
 `adapted_from` or `policy`.
 
 **Could say.** "An empty list is written `[]`."
+
+**Settled.** *Conformance* says that a field with nothing after it is null, and
+that an empty list is `[]`.
 
 ### 10. A credential in a URL can be seen, but the string is opaque (ambiguous)
 
@@ -238,6 +248,10 @@ outside `supersedes`.
 
 **Could say.** "…or is empty or only white space. An entry appears once."
 
+**Settled.** *`technes.yaml`* says that an entry of white space is a breach, and
+that a list SHOULD NOT have the same entry twice. The validator accepted both
+and was changed.
+
 ### 12. Standing written in a skill's own files (ambiguous)
 
 **Text.** "A writer MUST NOT record a version's standing in any of its files."
@@ -252,6 +266,9 @@ nowhere else.
 
 **Could say.** "A skill's `technes.yaml` MUST NOT have a `standing` key", as is
 already said of `workspace`.
+
+**Settled.** *`technes.yaml`* says that a skill's file has no `standing` key.
+The validator warned of one, and now reports a breach.
 
 ## Versions
 
@@ -630,6 +647,9 @@ second. Ordering as text works only when the case is fixed.
 
 **Could say.** "of the form `2026-12-08T09:14:37Z`, with uppercase `T` and `Z`".
 
+**Settled.** *`ACT`* gives one form, with no leap second. The validator accepted
+one and was changed.
+
 ## File Layout
 
 ### 34. Files under `acts/` that aren't acts (ambiguous)
@@ -741,6 +761,8 @@ root)
 **Could say.** In the prose: "`workspace.id` is a lowercase canonical UUID version
 7."
 
+**Settled.** *`technes.yaml` at the workspace root* says it in the text.
+
 ### 41. The example workspace is older than it is (minor)
 
 **Text.** `workspace.id: 01a22f1d-9fcb-…` (`technes.yaml` at the workspace root),
@@ -754,3 +776,6 @@ three.
 **Validator.** Compares nothing with the time in the workspace's id.
 
 **Could say.** Give the example an id from October, and list all three acts.
+
+**Settled.** The example id is now from October, and the example index lists all
+three acts.
