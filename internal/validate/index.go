@@ -34,11 +34,9 @@ func (c *checker) index(acts []*act, files map[string][]string) error {
 	byID := map[string]entry{}
 	newest := 0
 	for _, a := range acts {
-		if t, ok := minted(a.id); ok {
-			byID[strings.TrimSuffix(path.Base(a.file), ".yaml")] = entry{a.skill, a.standing, a.timestamp}
-			if month(t)-month(c.now) < 2 { // an id from a broken clock seals nothing
-				newest = max(newest, month(t))
-			}
+		if t, ok := minted(a.id); ok && len(a.problems) == 0 { // only an act seals a month
+			byID[a.id] = entry{a.skill, a.standing, a.timestamp}
+			newest = max(newest, month(t))
 		}
 	}
 	sealed := func(m string) bool {
@@ -63,7 +61,7 @@ func (c *checker) index(acts []*act, files map[string][]string) error {
 	}
 	for _, m := range slices.Sorted(maps.Keys(files)) {
 		if sealed(m) && segments[m] == nil && root != nil {
-			c.warn("index.yaml", secSharding, "%s is sealed and has acts, and the index has no segment for it: it is out of date, or the acts were merged late", m)
+			c.warn("index.yaml", secSharding, "is out of date: %s is sealed and has acts, and there is no segment for it", m)
 		}
 	}
 	if root == nil {
@@ -75,7 +73,8 @@ func (c *checker) index(acts []*act, files map[string][]string) error {
 			continue
 		}
 		for _, n := range names {
-			if id, ok := strings.CutSuffix(n, ".yaml"); ok {
+			id := strings.TrimSuffix(n, ".yaml")
+			if _, ok := byID[id]; ok {
 				open = append(open, id)
 			}
 		}
@@ -84,7 +83,7 @@ func (c *checker) index(acts []*act, files map[string][]string) error {
 	for _, id := range open {
 		if e, ok := root[id]; !ok {
 			c.warn("index.yaml", secIndex, "is out of date: it has no entry for %s", id)
-		} else if a, ok := byID[id]; ok && a != e {
+		} else if byID[id] != e {
 			c.warn("index.yaml", secIndex, "its entry for %s is not what the act says", id)
 		}
 	}
@@ -138,7 +137,7 @@ func (c *checker) segment(m string, s *segment, files []string, acts map[string]
 		c.warn("index.yaml", secIndex, "is out of date: it does not list %s", file)
 	}
 	if !sealed {
-		c.warn(file, secIndex, "is a segment for a month that is not sealed")
+		c.breach(file, secIndex, "is a segment for a month that is not sealed; remove it and rebuild")
 	}
 }
 
@@ -155,7 +154,9 @@ func (c *checker) indexRoot(segments map[string]*segment) (map[string]entry, boo
 		return nil, true, err
 	}
 	var paths []string
-	if m.has("segments") {
+	if !m.has("segments") {
+		c.breach(file, secIndex, "segments is missing; write [] when there are none")
+	} else {
 		if !isList(m.values["segments"]) {
 			c.breach(file, secIndex, "segments must be a list")
 		} else {
@@ -190,6 +191,9 @@ func (c *checker) segments(segments map[string]*segment) error {
 		return err
 	}
 	for _, e := range found {
+		if hidden(e.Name()) {
+			continue
+		}
 		file := path.Join("index", e.Name())
 		match := segmentPath.FindStringSubmatch(file)
 		if match == nil || !e.Type().IsRegular() {
@@ -231,15 +235,18 @@ func (c *checker) indexFile(file string) (mapping, bool, error) {
 	return m, true, nil
 }
 
+// indexEntries reads the entries of an index file; it gives nil when they can't
+// be read, which is not the same as there being none.
 func (c *checker) indexEntries(file string, m mapping) map[string]entry {
-	out := map[string]entry{}
 	if !m.has("entries") {
-		return out
+		c.breach(file, secIndex, "entries is missing; write [] when there are none")
+		return nil
 	}
 	if !isList(m.values["entries"]) {
 		c.breach(file, secIndex, "entries must be a list")
-		return out
+		return nil
 	}
+	out := map[string]entry{}
 	var ids []string
 	for _, n := range deref(m.values["entries"]).Content {
 		if id, e, ok := readEntry(n); ok {

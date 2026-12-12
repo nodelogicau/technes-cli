@@ -668,6 +668,10 @@ changes the count and fails validation.
 **Could say.** "`acts/` holds act files and nothing else", or "A file whose name
 does not begin `act_` and end `.yaml` is ignored, and not counted".
 
+**Settled.** *`ACT`* says that names beginning with a dot are passed over and
+not counted, and that anything else under `acts/` that isn't an act is a breach.
+The validator counted every file and was changed.
+
 ### 35. Is a missing or stale index a breach? (blocking)
 
 **Text.** "The index is a cache of the acts". "A consumer MUST NOT return a wrong
@@ -687,6 +691,10 @@ form described (not YAML, wrong `format`, extra or missing keys, unsorted).
 **Could say.** "A missing or stale index is a warning. An index that disagrees
 with a sealed month, or that isn't in this form, is a breach."
 
+**Settled.** *`index.yaml`* lists what is only behind, which a validator warns
+about, and says that a bad form or a segment that disagrees with its month is a
+breach, as the validator already had it.
+
 ### 36. A late merge into a month with no segment isn't seen (ambiguous)
 
 **Text.** "A late merge is detected by count." (Sharding) "A sealed month with no
@@ -701,6 +709,9 @@ and the late act is in for good.
 
 **Could say.** "A sealed month that has acts and no segment is a warning", or give
 empty sealed months a segment with a count of 0 from the workspace's first month.
+
+**Settled.** *`index.yaml`* says that this is an index that is behind, and no
+fault: a segment protects what it lists, and there was none.
 
 ### 37. "Naming the files" needs more than the count (minor)
 
@@ -718,6 +729,9 @@ entry, since neither may change.
 **Could say.** "…naming the files that the segment does not list, and the ids it
 lists that have no file".
 
+**Settled.** *Sharding* says what the report names, and that an entry that
+differs from its act is a breach, as the validator already had it.
+
 ### 38. An id with a broken clock also seals months (ambiguous)
 
 **Text.** "A month is sealed once any act in the workspace was minted two or more
@@ -734,6 +748,10 @@ faulty in some other way.
 **Could say.** "An id that fails this way seals nothing." And say whether such an
 act may be removed.
 
+**Settled.** *Sharding* says that only an act seals a month. The validator let
+an act that was faulty in another way seal one, and was changed. Such a file may
+be removed.
+
 ### 39. Which parts of the index may be absent (minor)
 
 **Text.** "The root lists the sealed segments and holds the entries for the open
@@ -747,6 +765,10 @@ ignored everywhere else?
 the four keys is a breach.
 
 **Could say.** "Both lists are present, and `[]` when empty."
+
+**Settled.** *`index.yaml`* says that both lists are always there, and that an
+entry has exactly four keys. The validator accepted an index without them and
+was changed.
 
 ### 40. The form of the workspace id (minor)
 

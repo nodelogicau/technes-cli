@@ -25,6 +25,7 @@ var outOfReach = map[string]string{
 	"An episode's source is gone":                       "staleness needs the episodes",
 	"A superseded version's claim is retracted":         "staleness needs the claims",
 	"A workspace moves to a later version":              "there is no later version yet",
+	"A listed act is gone":                              "about what a rebuild does",
 	"An act is corrected on its branch":                 "the files don't show what is shared",
 	"A draft is revised on its branch":                  "the files don't show what is shared",
 	"A version is renumbered before a merge":            "the files don't show that a version was renumbered",
@@ -250,6 +251,85 @@ var scenarios = map[string]func(*testing.T){
 		r := check(t, f.write(t))
 		only(t, r, Breach, "a/v1/a/technes.yaml", "standing key")
 		wantStanding(t, r.Versions[0], "")
+	},
+
+	// act-index
+	"An act has just been written": func(t *testing.T) {
+		f, _, _ := indexed(t)
+		late := f.act("2026-12-06T10:00:00Z", 7, f.ref("a/v1/a"), "retired", byPerson, "")
+		has(t, valid(t, f), Warning, "index.yaml", "no entry for "+strings.TrimSuffix(filepath.Base(late), ".yaml"))
+	},
+	"There is no index": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "trial", byHarness, ""})
+		has(t, valid(t, f), Warning, "there is no index")
+	},
+	"A late act is the first of its month": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "trial", byHarness, ""})
+		f["index.yaml"] = "format: technes/0.1\nsegments: []\nentries: []\n"
+		f.act("2026-10-06T10:00:00Z", 7, f.ref("a/v1/a"), "drafted", byHarness, "")
+		has(t, valid(t, f), Warning, "index.yaml", "2026-10 is sealed")
+	},
+	"A late merge adds an act": func(t *testing.T) {
+		f, late := lateMerge(t)
+		only(t, check(t, f.write(t)), Breach, "index.yaml", late)
+	},
+	"A sealed act is removed": func(t *testing.T) {
+		f, sealed, _ := indexed(t)
+		delete(f, sealed[0])
+		only(t, check(t, f.write(t)), Breach, "index.yaml", strings.TrimSuffix(filepath.Base(sealed[0]), ".yaml"))
+	},
+	"A late act is already shared": func(t *testing.T) { // what the rebuild leaves
+		f, late := lateMerge(t)
+		f["index/2026-10.yaml"] += f.entryOf(late)
+		f["index.yaml"] = strings.Replace(f["index.yaml"], "count: 2", "count: 3", 1)
+		only(t, valid(t, f), Warning)
+	},
+	"A malformed file has a later id": func(t *testing.T) {
+		const at = "2027-01-05T10:00:00Z" // two months after November, and one after now
+		f, _ := sole(t)
+		nov := f.act("2026-11-05T10:00:00Z", 1, f.ref("a/v1/a"), "trial", byHarness, "")
+		f["index.yaml"] = "format: technes/0.1\nsegments: []\nentries:\n" + f.entryOf(nov)
+		bad := f.act(at, 2, f.ref("a/v1/a"), "trial", byHarness, "")
+		f[bad] = strings.Replace(strings.Replace(f[bad], "standing: trial\n", "", 1), "timestamp: "+at, "timestamp: 2026-12-05T10:00:00Z", 1)
+		r := check(t, f.write(t))
+		only(t, r, Breach, bad, "standing is missing")
+		for _, w := range list(r, Warning) {
+			if strings.Contains(w, "index.yaml") {
+				t.Error(w)
+			}
+		}
+	},
+	"An open month has a segment": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""})
+		f["index.yaml"] = "format: technes/0.1\nsegments:\n  - path: index/2026-12.yaml\n    count: 1\nentries:\n" + f.entryOf(files[0])
+		f["index/2026-12.yaml"] = "format: technes/0.1\nentries:\n" + f.entryOf(files[0])
+		only(t, check(t, f.write(t)), Breach, "index/2026-12.yaml", "not sealed")
+	},
+	"No month is sealed": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""})
+		f["index.yaml"] = "format: technes/0.1\nentries:\n" + f.entryOf(files[0])
+		only(t, check(t, f.write(t)), Breach, "index.yaml", "segments is missing")
+		f["index.yaml"] = "format: technes/0.1\nsegments: []\nentries:\n" + f.entryOf(files[0])
+		only(t, valid(t, f), Warning)
+	},
+	"An empty acts directory is kept in git": func(t *testing.T) {
+		f := workspace(t)
+		f["acts/.gitkeep"] = ""
+		only(t, valid(t, f), Warning)
+	},
+	"A sealed month has a file the system added": func(t *testing.T) {
+		f, _, _ := indexed(t)
+		f["acts/2026-10/.DS_Store"] = "x"
+		only(t, valid(t, f), Warning)
+	},
+	"An act has the wrong file extension": func(t *testing.T) {
+		f, files := sole(t, step{"01", "standing", byPerson, ""}, step{"02", "retired", byPerson, ""})
+		wrong := strings.TrimSuffix(files[1], "yaml") + "yml"
+		f[wrong] = f[files[1]]
+		delete(f, files[1])
+		r := check(t, f.write(t))
+		only(t, r, Breach, wrong)
+		wantStanding(t, r.Versions[0], "standing")
 	},
 
 	// skill-reasons
@@ -588,6 +668,13 @@ func faulty(old, with, breach string) func(*testing.T) {
 		only(t, r, Breach, files[0], breach)
 		wantStanding(t, r.Versions[0], "")
 	}
+}
+
+// lateMerge is an indexed workspace with an act added to its sealed month.
+func lateMerge(t *testing.T) (tree, string) {
+	t.Helper()
+	f, _, _ := indexed(t)
+	return f, f.act("2026-10-07T10:00:00Z", 9, f.ref("a/v1/a"), "trial", byHarness, "")
 }
 
 // opaque checks that a reference is accepted whatever it names.

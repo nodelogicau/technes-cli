@@ -106,6 +106,8 @@ without a guess.
 | `person` names an individual, and doesn't change | It is opaque, and the files hold no history. |
 | **Sharding** | |
 | No act is minted into a sealed month | Seen only through the count or segment, not from the act. |
+| **`index.yaml`** | |
+| When a rebuild writes a segment, or refuses to | This only reads. It does check what a rebuild leaves. |
 
 It also doesn't check the recommendations in the Agent Skills specification,
 such as keeping `SKILL.md` under 500 lines.

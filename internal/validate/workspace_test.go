@@ -216,8 +216,10 @@ func TestActPlace(t *testing.T) {
 		t.Errorf("ignored %v", got)
 	}
 	f = workspace(t)
-	f["acts/.gitkeep"] = ""
-	only(t, check(t, f.write(t)), Breach, "acts/.gitkeep")
+	f["acts/.gitkeep"], f["acts/2026-12/.DS_Store"], f["acts/.cache/act_1.yaml"] = "", "x", "x"
+	only(t, check(t, f.write(t)), Breach)
+	f["acts/README.md"] = "hello"
+	only(t, check(t, f.write(t)), Breach, "acts/README.md")
 }
 
 func TestActReference(t *testing.T) {
@@ -383,16 +385,16 @@ func TestIndex(t *testing.T) {
 			return []string{root, seg + ", which is not there"}
 		}, Warning},
 		{"segment not listed", func(f tree, s []string, _ string) []string {
-			f[root] = strings.Split(f[root], "segments:")[0] + "entries:" + strings.Split(f[root], "entries:")[1]
+			f[root] = strings.Split(f[root], "segments:")[0] + "segments: []\nentries:" + strings.Split(f[root], "entries:")[1]
 			return []string{root, "does not list " + seg}
 		}, Warning},
 		{"sealed and no segment", func(f tree, s []string, _ string) []string {
 			delete(f, seg)
-			f[root] = strings.Split(f[root], "segments:")[0] + "entries:" + strings.Split(f[root], "entries:")[1]
-			return []string{root, "2026-10 is sealed", "merged late"}
+			f[root] = strings.Split(f[root], "segments:")[0] + "segments: []\nentries:" + strings.Split(f[root], "entries:")[1]
+			return []string{root, "2026-10 is sealed", "no segment"}
 		}, Warning},
 		{"entry missing", func(f tree, s []string, open string) []string {
-			f[root] = strings.Split(f[root], "entries:")[0]
+			f[root] = strings.Split(f[root], "entries:")[0] + "entries: []\n"
 			return []string{root, "no entry for " + id(open)}
 		}, Warning},
 		{"entry for nothing", func(f tree, s []string, open string) []string {
@@ -403,6 +405,18 @@ func TestIndex(t *testing.T) {
 			f[root] = strings.Replace(f[root], "standing: standing", "standing: trial", 1)
 			return []string{root, id(open), "not what the act says"}
 		}, Warning},
+		{"hidden files", func(f tree, s []string, open string) []string {
+			f["acts/2026-10/.DS_Store"], f["index/.DS_Store"] = "x", "x"
+			return nil
+		}, Warning},
+		{"no entries", func(f tree, s []string, open string) []string {
+			f[root] = strings.Split(f[root], "entries:")[0]
+			return []string{root, "entries is missing"}
+		}, Breach},
+		{"no entries in a segment", func(f tree, s []string, open string) []string {
+			f[seg] = "format: technes/0.1\n"
+			return []string{seg, "entries is missing"}
+		}, Breach},
 		{"stray file", func(f tree, s []string, open string) []string {
 			f["index/notes.txt"] = "hello"
 			return []string{"index/notes.txt"}

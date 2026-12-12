@@ -45,6 +45,9 @@ func shard(t time.Time) string { return t.Format("2006-01") }
 // month counts months, so that two can be subtracted.
 func month(t time.Time) int { return t.Year()*12 + int(t.Month()) }
 
+// hidden says whether a file under acts/ or index/ is passed over.
+func hidden(name string) bool { return strings.HasPrefix(name, ".") }
+
 // acts reads every file under acts/. It also gives the files of each directory
 // directly under it, for the index to be compared with.
 func (c *checker) acts() ([]*act, map[string][]string, error) {
@@ -54,8 +57,17 @@ func (c *checker) acts() ([]*act, map[string][]string, error) {
 		return nil, files, err
 	}
 	err := filepath.WalkDir(c.abs("acts"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if hidden(d.Name()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return nil
 		}
 		rel, err := filepath.Rel(c.root, p)
 		if err != nil {
