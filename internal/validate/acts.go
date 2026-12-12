@@ -19,6 +19,8 @@ var (
 	seconds   = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$`)
 	standings = []string{"drafted", "trial", "standing", "retired"}
 	actFields = []string{"id", "type", "skill", "standing", "policy", "source", "timestamp"}
+	// sourceFields decide whose act it is, so a slip with one must not pass.
+	sourceFields = []string{"author", "harness", "model"}
 )
 
 // act is one file under acts/. With a problem, it is not an act to the README.
@@ -146,6 +148,20 @@ func (c *checker) act(file string, data []byte) *act {
 		stringField(source, "model", false, bad)
 		if !source.has("author") && !source.has("harness") {
 			bad("source must have at least one of author and harness")
+		} else if source.has("model") && !source.has("harness") {
+			bad("source has a model and no harness, so it can't be told whose act it is")
+		}
+		for _, k := range source.keys {
+			if !slices.Contains(sourceFields, k) {
+				bad("source must have no key but author, harness and model, and it has %s", k)
+			}
+		}
+	}
+	for _, k := range m.keys {
+		if slices.Contains(sourceFields, k) {
+			bad("%s must be in source, not beside it", k)
+		} else if !slices.Contains(actFields, k) {
+			c.warn(file, secAct, "has a field the profile does not define, which is ignored: %s", k)
 		}
 	}
 

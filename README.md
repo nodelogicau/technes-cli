@@ -90,11 +90,11 @@ without a guess.
 | **Standing** | |
 | Standing is not recorded in a version's files | Only a `standing` key in its `technes.yaml` is checked, as the README says. |
 | **`ACT`** | |
-| `harness` is there whenever the person didn't act directly, and `model` only when one took part | The act doesn't show who really wrote it. |
+| `harness` is there whenever nobody acted by hand, and `model` only when one took part | The act doesn't show who really wrote it. A misspelt or misplaced key is reported, and one left out isn't. |
 | Ids come from a monotonic counter | One id doesn't show how it was made. |
 | Acts are never edited, moved or removed once shared | Seen only where the index or a path disagrees, and the files don't show what is shared. |
 | **Whose act it is** | |
-| A harness or a colleague drafts, tries and retires only versions they wrote | No file says who wrote a version (feedback 28). |
+| A harness or a colleague drafts, tries and retires only versions they wrote | No file proves who wrote a version, and the README says not to report it. |
 | A policy is the person's, and its conditions are met | `policy` is opaque. |
 | An act with no harness was really the person's | Nothing in the files proves it. |
 | **Retirement** | |

@@ -158,7 +158,10 @@ func TestActFields(t *testing.T) {
 	for _, c := range []struct{ name, old, new, breach string }{
 		{"good", "", "", ""},
 		{"unknown field", "type: act", "type: act\ncolour: blue", ""},
-		{"unknown source", "  author:", "  colour: blue\n  author:", ""},
+		{"unknown source", "  author:", "  colour: blue\n  author:", "no key but author, harness and model, and it has colour"},
+		{"capital harness", "  harness:", "  Harness:", "it has Harness"},
+		{"author outside source", "type: act", "type: act\nauthor: me", "author must be in source"},
+		{"blank harness", "harness: claude", "harness: ' '", "harness must not be empty"},
 		{"leap second", "timestamp: " + at, "timestamp: 2016-12-31T23:59:60Z", "of the form"},
 		{"nested key twice", "type: act", "type: act\nnote: [{a: 1, a: 2}]", "twice"},
 		{"source key twice", "  author:", "  harness: other\n  author:", "twice"},

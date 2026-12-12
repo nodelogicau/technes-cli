@@ -30,6 +30,7 @@ var outOfReach = map[string]string{
 	"A draft is revised on its branch":                  "the files don't show what is shared",
 	"A version is renumbered before a merge":            "the files don't show that a version was renumbered",
 	"Two versions are standing":                         "about which version a reader offers",
+	"A harness meets a version it did not write":        "about what a harness does",
 	"A standing skill fails in use":                     "about what a harness does",
 	"A host without technes reads a skill":              "about a host; the skill being a valid Agent Skill is tested",
 	"A conforming skill is validated as an Agent Skill": "tested against skills-ref in TestReadmeSkillAgrees",
@@ -100,6 +101,18 @@ func history(want string, bad int, steps ...step) func(*testing.T) {
 }
 
 const url = "https://github.com/anthropics/skills/tree/main/skills/pdf"
+
+// slip is a trial and then a standing act whose source went wrong: the second
+// must be a breach, and give the version no standing.
+func slip(source, beside, breach string) func(*testing.T) {
+	return func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""}, step{"02", "standing", source, ""})
+		f[files[1]] += beside
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[1], breach)
+		wantStanding(t, r.Versions[0], "trial")
+	}
+}
 
 // alone checks one skill outside a workspace.
 func alone(t *testing.T, reasons string) *Report {
@@ -553,6 +566,43 @@ var scenarios = map[string]func(*testing.T){
 		step{"01", "standing", byOther, ""}),
 	"A colleague retires a standing skill": history("standing", 1,
 		step{"01", "standing", byPerson, ""}, step{"02", "retired", byOther, ""}),
+	"harness is misspelt":                slip("\n  author: "+person+"\n  harnes: claude", "", "it has harnes"),
+	"harness is outside source":          slip(byPerson, "harness: claude\n", "harness must be in source"),
+	"A model is named without a harness": slip(byPerson+"\n  model: claude-opus-5-5", "", "a model and no harness"),
+	"harness is empty":                   slip(byPerson+"\n  harness: \"\"", "", "harness must not be empty"),
+	"An act carries a note": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""}, step{"02", "retired", byHarness, ""})
+		f[files[1]] += "note: it stops at a hundred results\n"
+		r := valid(t, f)
+		has(t, r, Warning, files[1], "does not define", "note")
+		wantStanding(t, r.Versions[0], "retired")
+	},
+	"policy is misspelt": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""}, step{"02", "standing", byHarness, ""})
+		f[files[1]] += "polcy: https://example.com/policy\n"
+		r := valid(t, f)
+		onlyInvalid(t, r, files[1])
+		has(t, r, Warning, files[1], "polcy")
+		wantStanding(t, r.Versions[0], "trial")
+	},
+	"A harness returns in a new session": history("retired", -1,
+		step{"01", "drafted", byHarness, ""}, step{"02", "trial", byHarness, ""}, step{"03", "retired", byHarness, ""}),
+	"Another harness retires an undecided version": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "drafted", byHarness, ""}, step{"02", "retired", "\n  harness: other", ""})
+		r := valid(t, f)
+		for _, w := range list(r, Warning) {
+			if !strings.Contains(w, "index.yaml") {
+				t.Error(w)
+			}
+		}
+		wantStanding(t, r.Versions[0], "retired")
+	},
+	"A colleague acts by hand": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "trial", byOther, ""}, step{"02", "drafted", byHarness, ""})
+		r := valid(t, f)
+		onlyInvalid(t, r) // a harness's act may follow, so it was no decision
+		wantStanding(t, r.Versions[0], "drafted")
+	},
 	"A colleague contributes a skill": func(t *testing.T) {
 		history("trial", -1, step{"01", "trial", byOther, ""})(t)
 		history("trial", 1, step{"01", "trial", byOther, ""}, step{"02", "standing", byOther, ""})(t)

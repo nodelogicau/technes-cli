@@ -529,6 +529,10 @@ informative note says the person's act is written "without a model in between".
 **Could say.** "…and it has none of `harness`, `model` and `policy`." Or "A
 `model` MUST NOT appear without a `harness`."
 
+**Settled.** *`ACT`* says that `model` isn't there without `harness`, and such a
+file is not an act. The validator counted it as the person's decision and was
+changed.
+
 ### 26. A colleague acting by hand has no harness to name (ambiguous)
 
 **Text.** "A writer MUST write `harness` on every act the person did not perform
@@ -546,6 +550,10 @@ isn't a decision anyway.
 
 **Could say.** "…on every act that no individual performed directly".
 
+**Settled.** *`ACT`* asks for `harness` on every act that no individual
+performed by hand, and says that someone who acts by hand is the `author`. The
+validator already accepted such an act.
+
 ### 27. A misspelt `harness` makes an act the person's (ambiguous)
 
 **Text.** "Readers MUST accept any order, and MUST ignore a field the profile
@@ -561,6 +569,10 @@ typo turns it the dangerous way.
 **Could say.** "`source` MUST NOT have a key other than these three", or "A
 validator SHOULD warn about an unknown key in `source`".
 
+**Settled.** *`ACT`* says that `source` has no key but its three, and that none
+of them may be beside it. The validator ignored the key, and was changed to
+report a breach. Any other unknown field in an act is now a warning.
+
 ### 28. Who wrote a version isn't recorded (ambiguous)
 
 **Text.** "For a version it wrote, and for which there is no decision yet, a
@@ -575,6 +587,10 @@ reports the first two rules, and doesn't say why not this one.
 
 **Could say.** "A version was written by the `source` of its first act", or "No
 file records who wrote a version, so this is a rule for writers."
+
+**Settled.** *Whose act it is* says that a version's first act is what a writer
+goes by, and that this is a rule for writers. A validator doesn't report it, and
+the act is valid.
 
 ### 29. "Names that decision" when there are several (minor)
 
@@ -633,6 +649,9 @@ present, yet names nothing, and its presence decides whose act it is.
 aren't empty when present. Otherwise the act is in breach and doesn't count.
 
 **Could say.** "Each is a string that is not empty."
+
+**Settled.** *`ACT`* says that each is a string that is not blank, as the
+validator already had it.
 
 ### 33. Timestamps at the edges of RFC 3339 (minor)
 
