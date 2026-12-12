@@ -139,6 +139,14 @@ func check(t *testing.T, path string) *Report {
 	return r
 }
 
+// noVerdict fails unless a path gets no verdict, for a reason that names part.
+func noVerdict(t *testing.T, path, part string) {
+	t.Helper()
+	if _, err := Path(path, now); err == nil || !strings.Contains(err.Error(), "no verdict") || !strings.Contains(err.Error(), part) {
+		t.Errorf("want no verdict for %s, got %v", part, err)
+	}
+}
+
 // list gives the findings of a level as "file [section] message".
 func list(r *Report, level string) []string {
 	var out []string

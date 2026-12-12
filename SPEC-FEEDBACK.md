@@ -35,6 +35,9 @@ order of a `supersedes` list, and a version no act or later version names.
 **Could say.** "A validator SHOULD warn when a SHOULD that it can check is not
 followed, and MUST NOT report it as a breach."
 
+**Settled.** *Conformance* says what a warning is for, and that it never changes
+the verdict.
+
 ### 2. Many rules have no key word (ambiguous)
 
 **Text.** "The key words … are to be interpreted as described in BCP 14 … when,
@@ -56,6 +59,10 @@ because the files can't show that nothing new was taken.
 **Could say.** "A statement of what a file or path is, in a normative section, is
 a requirement even without a key word." Or put MUST in each.
 
+**Settled.** *Conformance* says that a plain statement of what a file, path,
+field or value is, in a normative section, is a rule. Repeating `adapted_from`
+became a SHOULD NOT.
+
 ### 3. Do a reader's rules bind a validator? (ambiguous)
 
 **Text.** "Three roles conform separately". (Conformance) "Readers MUST ignore a
@@ -73,6 +80,10 @@ verdict.
 
 **Could say.** "A validator also follows the rules for readers. It gives no
 verdict on a workspace or skill whose version it does not implement."
+
+**Settled.** *Conformance* says that a validator follows the rules for readers,
+and gives no verdict on a version of the profile it does not implement. The
+validator gave one on a skill checked on its own, and was changed.
 
 ## Declaration and Agent Skills
 
@@ -104,6 +115,10 @@ Warns on lowercase letters outside `a-z`.
 [not] a breach." And name the revision of that specification, which has no
 version number.
 
+**Settled.** *Declaration* says that the text of the Agent Skills specification
+decides, at a named revision, and that a field it doesn't define is not a
+breach. The validator reported one and was changed.
+
 ### 5. An undeclared skill inside a workspace (blocking)
 
 **Text.** "A skill whose `metadata` has no `technes` key is an ordinary Agent
@@ -120,6 +135,10 @@ outside a workspace, the same skill is an ordinary one and has no breach.
 
 **Could say.** "Every skill under a workspace's `skills/` MUST declare the
 profile. One that doesn't is a breach of the workspace, not of the skill."
+
+**Settled.** *Declaration* says that every skill in a workspace declares the
+profile, and that one that doesn't is a breach and not a version. The validator
+checked it as a version and was changed.
 
 ### 6. A workspace and its skills can follow different versions (ambiguous)
 
@@ -138,6 +157,10 @@ computes its digest and standing.
 
 **Could say.** "A workspace may hold versions that declare an earlier version of
 the profile than its `format`, and none that declare a later one."
+
+**Settled.** *Declaration* says that a workspace holds versions that declare its
+own `format` or an earlier one. The validator only warned of a later one, and
+was changed.
 
 ### 7. Leading zeros in the profile version (minor)
 
@@ -297,6 +320,9 @@ resolve `supersedes`, and check that `v2` names `v1`?
 **Could say.** "A validator given one skill checks it on its own. It MAY look for
 an enclosing workspace."
 
+**Settled.** *Conformance* says that a skill is checked on its own wherever it
+lies, as the validator already did.
+
 ### 17. Telling a skill from a workspace when a file is wrong (minor)
 
 **Text.** "They are told apart by the `workspace` key, which the workspace's file
@@ -314,6 +340,10 @@ be reported by the key alone.
 
 **Could say.** "A directory that holds a `SKILL.md` is a skill whatever its
 `technes.yaml` says."
+
+**Settled.** *Conformance* says that a directory with a `SKILL.md` is a skill,
+and one without it that has a `technes.yaml` is a workspace. The validator also
+went by other keys, and was changed.
 
 ### 18. "The walk always ends" holds only when digests match (minor)
 

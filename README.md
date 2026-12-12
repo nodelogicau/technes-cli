@@ -30,7 +30,7 @@ references resolved.
 |---|---|
 | 0 | No breach. There may be warnings. |
 | 1 | At least one breach. |
-| 2 | No verdict: bad arguments, a file that can't be read, a path that is neither a skill nor a workspace, or a workspace whose `format` isn't `technes/0.1`. The reason is on standard error. |
+| 2 | No verdict: bad arguments, a file that can't be read, a path that is neither a skill nor a workspace, or a workspace or a skill on its own that follows a version of the profile other than `technes/0.1`. The reason is on standard error. |
 
 ## The JSON report
 
@@ -58,6 +58,8 @@ Each version has:
 | `adapted_from` | The same. |
 
 An act whose `skill` names no version in the workspace is only in `findings`.
+So is a skill in a workspace that doesn't declare the profile, which is not a
+version.
 
 An act that wasn't its author's to write is a warning that begins `invalid act:`.
 It has no effect, so the exit code can still be 0. To stop a change that adds
@@ -120,11 +122,10 @@ reference validator, `skills-ref` 0.1.0, except here:
   `---` anywhere as the end of the frontmatter. This accepts both.
 - `skills-ref` compares a name with its directory after Unicode normalisation.
   This compares them as written.
+- `skills-ref` refuses a frontmatter field the specification doesn't define. The
+  specification doesn't say to, so this accepts one with a warning.
 - `skills-ref` accepts lowercase letters of any alphabet in a name. The
   specification can be read either way, so this accepts them with a warning.
-
-Both refuse a frontmatter field the specification doesn't define, though the
-specification doesn't say to.
 
 ## Tests
 

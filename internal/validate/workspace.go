@@ -62,7 +62,7 @@ func (c *checker) marker() (string, error) {
 	case problem != "" || !profileValue.MatchString(format):
 		c.breach(file, secRoot, "format must be of the form technes/<version>, such as %s", Profile)
 	case format != Profile:
-		return "", errors.New("the workspace follows " + format + ", which this validator does not implement")
+		return "", errors.New("no verdict: the workspace follows " + format + ", which this validator does not implement")
 	}
 	if !m.has("workspace") {
 		c.breach(file, secRoot, "workspace is missing")
@@ -123,6 +123,9 @@ func (c *checker) skills() error {
 				v, err := c.skill(rel, name.Name(), true)
 				if err != nil {
 					return err
+				}
+				if v == nil {
+					continue
 				}
 				v.Skill = path.Join(name.Name(), n.Name(), name.Name())
 				v.number = n.Name()[1:]

@@ -14,7 +14,7 @@ const body = "---\n\nDo it.\n"
 // dir says otherwise. refDiffers marks those skills-ref judges the other way.
 var agentCases = []struct {
 	name, dir, file, skill string
-	breach                 string // empty when valid
+	breach, warning        string // empty when there is none
 	refDiffers             bool
 }{
 	{name: "minimal", skill: "---\nname: my-skill\ndescription: A.\n" + body},
@@ -30,7 +30,7 @@ var agentCases = []struct {
 	{name: "longest description", skill: "---\nname: my-skill\ndescription: " + strings.Repeat("é", 1024) + "\n" + body},
 	{name: "long description", skill: "---\nname: my-skill\ndescription: " + strings.Repeat("x", 1025) + "\n" + body, breach: "1025 characters"},
 	{name: "long compatibility", skill: "---\nname: my-skill\ndescription: A.\ncompatibility: " + strings.Repeat("x", 501) + "\n" + body, breach: "501 characters"},
-	{name: "unknown field", skill: "---\nname: my-skill\ndescription: A.\nversion: 2\n" + body, breach: "does not define: version"},
+	{name: "unknown field", skill: "---\nname: my-skill\ndescription: A.\nversion: 2\n" + body, warning: "does not define: version", refDiffers: true},
 	{name: "longest name", dir: strings.Repeat("a", 64), skill: "---\nname: " + strings.Repeat("a", 64) + "\ndescription: A.\n" + body},
 	{name: "long name", dir: strings.Repeat("a", 65), skill: "---\nname: " + strings.Repeat("a", 65) + "\ndescription: A.\n" + body, breach: "65 characters"},
 	{name: "uppercase", dir: "My-skill", skill: "---\nname: My-skill\ndescription: A.\n" + body, breach: "lowercase"},
@@ -60,13 +60,19 @@ func TestAgentSkill(t *testing.T) {
 			if dir == "" {
 				dir = "my-skill"
 			}
-			files := tree{"SKILL.md": c.skill}
+			root := tree{"SKILL.md": c.skill}.writeAs(t, dir)
+			checked := root
 			if c.file != "" {
-				// Without a technes.yaml it would not be taken for a skill.
-				files = tree{c.file: c.skill, "technes.yaml": empty}
+				// On its own it would not be taken for a skill, so it is a version.
+				f, at := workspace(t), "skills/"+dir+"/v1/"+dir
+				f[at+"/"+c.file], f[at+"/technes.yaml"] = c.skill, empty
+				checked = f.write(t)
+				root = filepath.Join(checked, filepath.FromSlash(at))
 			}
-			root := files.writeAs(t, dir)
-			r := check(t, root)
+			r := check(t, checked)
+			if c.warning != "" {
+				only(t, r, Warning, "SKILL.md [The Skill]", c.warning)
+			}
 			if c.breach == "" {
 				only(t, r, Breach)
 			} else {
@@ -134,9 +140,15 @@ func TestDeclaration(t *testing.T) {
 		}
 	}
 	later := strings.Replace(skillMD("a"), "0.1", "0.2", 1)
-	r := check(t, tree{"SKILL.md": later}.writeAs(t, "a"))
-	only(t, r, Breach)
-	only(t, r, Warning, "technes/0.2", "does not implement")
+	noVerdict(t, tree{"SKILL.md": later}.writeAs(t, "a"), "technes/0.2")
+
+	for value, later := range map[string]bool{
+		"technes/0.1": false, "technes/0.0": false, "technes/0.2": true, "technes/0.10": true, "technes/1.0": true, "technes/10.0": true,
+	} {
+		if laterThanProfile(value) != later {
+			t.Errorf("later(%s) is not %v", value, later)
+		}
+	}
 }
 
 func TestReasons(t *testing.T) {
@@ -205,7 +217,9 @@ func TestReasonsWarnings(t *testing.T) {
 
 func TestMissingFiles(t *testing.T) {
 	only(t, check(t, tree{"SKILL.md": skillMD("a")}.writeAs(t, "a")), Breach, "technes.yaml", "no technes.yaml")
-	only(t, check(t, tree{"technes.yaml": empty}.writeAs(t, "a")), Breach, "SKILL.md", "no SKILL.md")
+	f := workspace(t)
+	f["skills/a/v1/a/technes.yaml"] = empty
+	only(t, check(t, f.write(t)), Breach, "SKILL.md", "no SKILL.md")
 }
 
 func TestDigest(t *testing.T) {

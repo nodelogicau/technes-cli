@@ -1,7 +1,9 @@
 package validate
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"regexp"
@@ -19,7 +21,8 @@ var (
 	technesFields = []string{"rests_on", "drawn_from", "supersedes", "adapted_from"}
 )
 
-// skill checks the skill in the directory rel, which is called name.
+// skill checks the skill in the directory rel, which is called name. It gives no
+// version for a skill in a workspace that doesn't declare the profile.
 func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 	v := &Version{Skill: name, dir: rel, name: name, IgnoredActs: []IgnoredAct{}, Supersedes: []string{}, AdaptedFrom: []string{}}
 	d, problems, err := digest(c.abs(rel))
@@ -46,7 +49,8 @@ func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 	case declaration == nil && !readable:
 		// Whether it declares the profile isn't known, so check what is there.
 	case declaration == nil && inWorkspace:
-		c.breach(skillFile, secDeclaration, "a version in a workspace must declare the profile in metadata.technes")
+		c.breach(skillFile, secDeclaration, "every skill in a workspace must declare the profile in metadata.technes, and this one is not a version until it does")
+		return nil, nil
 	case declaration == nil:
 		if hasReasons {
 			c.warn(skillFile, secDeclaration, "has a technes.yaml but does not declare the profile, so it was checked as an ordinary Agent Skill")
@@ -57,6 +61,11 @@ func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 		return v, nil
 	case !profileValue.MatchString(value):
 		c.breach(skillFile, secDeclaration, "metadata.technes must be a string of the form technes/<version>, such as %q", Profile)
+	case value != Profile && !inWorkspace:
+		return nil, fmt.Errorf("no verdict: the skill declares %s, which this validator does not implement", value)
+	case laterThanProfile(value):
+		v.Profile = value
+		c.breach(skillFile, secDeclaration, "declares %s, and a workspace that follows %s can't hold a later version; its reasons were not checked", value, Profile)
 	case value != Profile:
 		v.Profile = value
 		c.warn(skillFile, secDeclaration, "declares %s, which this validator does not implement; its reasons were not checked", value)
@@ -92,6 +101,18 @@ func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 	return v, nil
 }
 
+// laterThanProfile compares a declared version with the one implemented, by its
+// first integer and then its second. Neither has leading zeros.
+func laterThanProfile(value string) bool {
+	a, b := profileValue.FindStringSubmatch(value), profileValue.FindStringSubmatch(Profile)
+	for i := 1; i <= 2; i++ {
+		if c := cmp.Or(cmp.Compare(len(a[i]), len(b[i])), cmp.Compare(a[i], b[i])); c != 0 {
+			return c > 0
+		}
+	}
+	return false
+}
+
 // agentSkill checks SKILL.md against the Agent Skills specification and gives
 // its frontmatter, with false when that can't be read.
 func (c *checker) agentSkill(rel, dirName string) (mapping, bool, error) {
@@ -121,7 +142,7 @@ func (c *checker) agentSkill(rel, dirName string) (mapping, bool, error) {
 
 	for _, k := range m.keys {
 		if !slices.Contains(agentFields, k) {
-			bad("the frontmatter has a field the specification does not define: %s", k)
+			c.warn(file, secAgentSkills, "Agent Skills: the frontmatter has a field the specification does not define: %s; skills-ref and some hosts refuse it", k)
 		}
 	}
 	// A plain number is accepted as text: only metadata is said to hold strings.

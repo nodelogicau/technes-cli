@@ -114,7 +114,7 @@ func Path(path string, now time.Time) (*Report, error) {
 		return nil, err
 	}
 	c := &checker{root: root, now: now.UTC(), report: &Report{Path: path, Findings: []Finding{}, Versions: []*Version{}}}
-	c.report.Kind, err = kindOf(root, entries)
+	c.report.Kind, err = kindOf(entries)
 	if err != nil {
 		return nil, err
 	}
@@ -134,8 +134,9 @@ func Path(path string, now time.Time) (*Report, error) {
 	return c.report, nil
 }
 
-// kindOf tells a skill from a workspace, allowing for either being at fault.
-func kindOf(root string, entries []fs.DirEntry) (string, error) {
+// kindOf tells a skill from a workspace by its SKILL.md, and not by the keys of
+// its technes.yaml, which may be at fault.
+func kindOf(entries []fs.DirEntry) (string, error) {
 	has := map[string]bool{}
 	for _, e := range entries {
 		has[e.Name()] = true
@@ -146,15 +147,7 @@ func kindOf(root string, entries []fs.DirEntry) (string, error) {
 	if !has["technes.yaml"] {
 		return "", errors.New("neither a skill nor a workspace: no SKILL.md or technes.yaml")
 	}
-	data, err := os.ReadFile(filepath.Join(root, "technes.yaml"))
-	if err != nil {
-		return "", err
-	}
-	m, _ := parseMapping(data)
-	if m.has("workspace") || m.has("format") || m.has("person") || has["skills"] || has["acts"] {
-		return "workspace", nil
-	}
-	return "skill", nil
+	return "workspace", nil
 }
 
 // exists reports whether a directory holds an entry of exactly this name,

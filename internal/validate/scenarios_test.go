@@ -24,6 +24,7 @@ var outOfReach = map[string]string{
 	"A standing skill goes stale":                       "staleness needs the claims",
 	"An episode's source is gone":                       "staleness needs the episodes",
 	"A superseded version's claim is retracted":         "staleness needs the claims",
+	"A workspace moves to a later version":              "there is no later version yet",
 	"An act is corrected on its branch":                 "the files don't show what is shared",
 	"A draft is revised on its branch":                  "the files don't show what is shared",
 	"A version is renumbered before a merge":            "the files don't show that a version was renumbered",
@@ -125,6 +126,87 @@ var scenarios = map[string]func(*testing.T){
 	"A skill without the key is read": func(t *testing.T) {
 		r := check(t, tree{"SKILL.md": "---\nname: a\ndescription: A.\n---\n", "technes.yaml": "rests_on: 7\n"}.writeAs(t, "a"))
 		only(t, r, Breach)
+	},
+
+	"A skill has a host's own field": func(t *testing.T) {
+		r := check(t, tree{"SKILL.md": strings.Replace(skillMD("a"), "metadata:", "model: opus\nmetadata:", 1), "technes.yaml": empty}.writeAs(t, "a"))
+		only(t, r, Breach)
+		only(t, r, Warning, "does not define: model")
+	},
+	"The reference validator is more lenient": func(t *testing.T) {
+		r := check(t, tree{"SKILL.md": strings.Replace(skillMD("a"), "metadata:", "metadata:\n  version: 1.0", 1), "technes.yaml": empty}.writeAs(t, "a"))
+		only(t, r, Breach, "metadata.version must be a string")
+	},
+	"An undeclared skill is in a workspace": func(t *testing.T) {
+		f, files := undeclared(t)
+		r := check(t, f.write(t))
+		if len(list(r, Breach)) != 2 || len(r.Versions) != 0 {
+			t.Errorf("breaches %v, versions %v", list(r, Breach), r.Versions)
+		}
+		has(t, r, Breach, "a/v1/a/SKILL.md [Declaration]", "must declare")
+		has(t, r, Breach, files[0], "a/v1/a is not in the workspace")
+	},
+	"The same skill is checked on its own": func(t *testing.T) {
+		f, _ := undeclared(t)
+		only(t, check(t, filepath.Join(f.write(t), "skills", "a", "v1", "a")), Breach)
+	},
+	"A later skill is in an earlier workspace": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty)
+		f["skills/a/v1/a/SKILL.md"] = strings.Replace(skillMD("a"), "0.1", "0.2", 1)
+		only(t, check(t, f.write(t)), Breach, "a/v1/a/SKILL.md [Declaration]", "technes/0.2", "later")
+	},
+
+	// validation
+	"A plain statement of form is broken": func(t *testing.T) {
+		f := workspace(t)
+		f["technes.yaml"] = strings.Replace(f["technes.yaml"], "person: "+person+"\n", "", 1)
+		only(t, check(t, f.write(t)), Breach, "person is missing")
+	},
+	"A recommendation is not followed": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byHarness, ""})
+		f[files[0]] = "type: act\n" + strings.Replace(f[files[0]], "type: act\n", "", 1)
+		has(t, valid(t, f), Warning, files[0], "order")
+	},
+	"An origin is repeated": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url)))+adapted(url))
+		valid(t, f)
+	},
+	"A workspace follows a later version": func(t *testing.T) {
+		f := workspace(t)
+		f["technes.yaml"] = strings.Replace(f["technes.yaml"], "0.1", "0.2", 1)
+		noVerdict(t, f.write(t), "technes/0.2")
+	},
+	"A skill follows a later version": func(t *testing.T) {
+		noVerdict(t, tree{"SKILL.md": strings.Replace(skillMD("a"), "0.1", "0.2", 1)}.writeAs(t, "a"), "technes/0.2")
+	},
+	"A file has an unknown key": func(t *testing.T) { only(t, alone(t, empty+"colour: blue\n"), Breach) },
+	"A skill has a workspace key": func(t *testing.T) {
+		r := alone(t, empty+"workspace: {}\n")
+		only(t, r, Breach, "must not have a workspace key")
+		if r.Kind != "skill" {
+			t.Error(r.Kind)
+		}
+	},
+	"A workspace has no workspace key": func(t *testing.T) {
+		r := check(t, tree{"technes.yaml": "format: technes/0.1\nperson: me\n"}.write(t))
+		only(t, r, Breach, "workspace is missing")
+		if r.Kind != "workspace" {
+			t.Error(r.Kind)
+		}
+	},
+	"A skill in a workspace is checked by its own path": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over(f.put("a", 1, empty)))
+		at := "skills/a/v2/a/"
+		inside := check(t, filepath.Join(f.write(t), filepath.FromSlash(at)))
+		outside := check(t, tree{"SKILL.md": f[at+"SKILL.md"], "technes.yaml": f[at+"technes.yaml"]}.writeAs(t, "a"))
+		only(t, inside, Breach)
+		has(t, inside, Warning, "a/v1/a", "unresolved")
+		if !slices.Equal(inside.Findings, outside.Findings) {
+			t.Errorf("inside %v, outside %v", inside.Findings, outside.Findings)
+		}
 	},
 
 	// skill-reasons
@@ -438,6 +520,16 @@ func edited(t *testing.T) (tree, []string) {
 	f, files := sole(t, step{"01", "standing", byPerson, ""})
 	f["skills/a/v1/a/SKILL.md"] += "And this.\n"
 	return f, files
+}
+
+// undeclared is a workspace whose one skill doesn't declare the profile, with
+// an act that names it.
+func undeclared(t *testing.T) (tree, []string) {
+	t.Helper()
+	f := workspace(t)
+	f.put("a", 1, empty)
+	f["skills/a/v1/a/SKILL.md"] = "---\nname: a\ndescription: A.\n---\n"
+	return f, []string{f.act("2026-12-01T10:00:00Z", 1, f.ref("a/v1/a"), "standing", byPerson, "")}
 }
 
 // opaque checks that a reference is accepted whatever it names.
