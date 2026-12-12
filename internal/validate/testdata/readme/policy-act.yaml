@@ -1,0 +1,9 @@
+id: act_01a2697b-6fc3-7c78-928d-fe8bf2d7d40f
+type: act
+skill: search-web/v1/search-web@sha256:7455bd41c7405e20576bdb23bba7ee9b28bfcd24a2b0b627372ce9f667ab2813
+standing: standing
+policy: https://example.com/policies/skills#a-week-on-trial
+source:
+  author: https://github.com/benfortuna
+  harness: claude
+timestamp: 2026-12-12T09:00:26Z

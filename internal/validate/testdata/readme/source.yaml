@@ -1,0 +1,4 @@
+source:
+  author: https://github.com/benfortuna   # the person or agent the act is by, or on whose behalf
+  harness: claude                          # the software that performed it, when the person did not
+  model: claude-opus-5-5                   # optional: only when a model took part

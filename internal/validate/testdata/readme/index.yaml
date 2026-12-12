@@ -1,0 +1,10 @@
+# index.yaml
+format: technes/0.1
+segments:
+  - path: index/2026-10.yaml
+    count: 14
+entries:
+  - id: act_01a254ee-fa17-7dda-b6d6-d7ea8f4d3e27
+    skill: search-web/v1/search-web@sha256:7455bd41c7405e20576bdb23bba7ee9b28bfcd24a2b0b627372ce9f667ab2813
+    standing: standing
+    timestamp: 2026-12-08T09:14:37Z
