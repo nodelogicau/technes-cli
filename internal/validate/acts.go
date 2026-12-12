@@ -21,7 +21,7 @@ var (
 	actFields = []string{"id", "type", "skill", "standing", "policy", "source", "timestamp"}
 )
 
-// act is one file under acts/.
+// act is one file under acts/. With a problem, it is not an act to the README.
 type act struct {
 	file                           string
 	id, skill, standing, timestamp string
@@ -143,6 +143,8 @@ func (c *checker) act(file string, data []byte) *act {
 		t, err := time.Parse(time.RFC3339, strings.Replace(a.timestamp, "T23:59:60Z", "T23:59:59Z", 1))
 		if err != nil || !seconds.MatchString(a.timestamp) {
 			bad("timestamp %q is not an RFC 3339 time in UTC to the second, such as 2026-12-08T09:14:37Z", a.timestamp)
+		} else if t.After(c.now.Add(24 * time.Hour)) {
+			in(secSharding)("its timestamp is more than 24 hours later than now: %s", a.timestamp)
 		} else if t.After(c.now) {
 			c.warn(file, secSharding, "its timestamp is later than now: %s", a.timestamp)
 		}
@@ -198,7 +200,8 @@ func (c *checker) standing(acts []*act, person string, byPath map[string]*Versio
 }
 
 // mayAct applies the rules for whose act it is, given the latest decision
-// before this act, if there is one.
+// before this act, if there is one. An invalid act has no effect and can't be
+// removed, so it is a warning.
 func (c *checker) mayAct(a *act, person string, decision *act) string {
 	if person == "" {
 		return "the workspace names no person, so it can't be told whose act this is"
@@ -218,6 +221,6 @@ func (c *checker) mayAct(a *act, person string, decision *act) string {
 	default:
 		return ""
 	}
-	c.breach(a.file, secWhose, "invalid act: %s", reason)
+	c.warn(a.file, secWhose, "invalid act: %s", reason)
 	return reason
 }

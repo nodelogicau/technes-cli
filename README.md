@@ -11,7 +11,8 @@ choice made here, are in [SPEC-FEEDBACK.md](SPEC-FEEDBACK.md).
 It was built from the technes README at commit
 `b2047c7010339148485c62aa6fc038de79c1befb`, which describes the draft
 `technes/0.1`, and the Agent Skills specification at commit
-`83021e2be457a9b6679148719c1f6074f0ad975e`.
+`83021e2be457a9b6679148719c1f6074f0ad975e`. It has followed `../README.md` since,
+and the settled items in the feedback say what changed.
 
 ## Running it
 
@@ -58,6 +59,10 @@ Each version has:
 
 An act whose `skill` names no version in the workspace is only in `findings`.
 
+An act that wasn't its author's to write is a warning that begins `invalid act:`.
+It has no effect, so the exit code can still be 0. To stop a change that adds
+one, look for that warning.
+
 ## What it does not check
 
 These rules in the normative sections can't be checked from the files, or not
@@ -85,7 +90,7 @@ without a guess.
 | **`ACT`** | |
 | `harness` is there whenever the person didn't act directly, and `model` only when one took part | The act doesn't show who really wrote it. |
 | Ids come from a monotonic counter | One id doesn't show how it was made. |
-| Acts are never edited, moved or removed | Seen only where the index or a path disagrees. |
+| Acts are never edited, moved or removed once shared | Seen only where the index or a path disagrees, and the files don't show what is shared. |
 | **Whose act it is** | |
 | A harness or a colleague drafts, tries and retires only versions they wrote | No file says who wrote a version (feedback 28). |
 | A policy is the person's, and its conditions are met | `policy` is opaque. |
@@ -131,7 +136,7 @@ compared with `../README.md`.
 `scenarios_test.go` was added after the validator was built, by the README's
 authors. It tests each scenario in `../openspec/specs` that can be decided from
 the files, and gives a reason for each that can't. The builder had not seen
-them, and no correction to the validator was needed.
+them, and as built it passed every one.
 
 ## What was read
 

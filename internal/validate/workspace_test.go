@@ -271,15 +271,16 @@ func TestWhoseAct(t *testing.T) {
 			r := check(t, f.write(t))
 			v := r.Versions[0]
 			wantStanding(t, v, c.want)
-			if got := len(list(r, Breach)); got != len(c.bad) || got != len(v.IgnoredActs) {
-				t.Errorf("breaches %v, ignored %v", list(r, Breach), v.IgnoredActs)
+			only(t, r, Breach)
+			if got := len(invalid(r)); got != len(c.bad) || got != len(v.IgnoredActs) {
+				t.Errorf("invalid %v, ignored %v", invalid(r), v.IgnoredActs)
 			}
 			for _, i := range c.bad {
 				parts := []string{files[i] + " [Whose act it is]"}
 				if c.names >= 0 {
 					parts = append(parts, strings.TrimSuffix(filepath.Base(files[c.names]), ".yaml"))
 				}
-				has(t, r, Breach, parts...)
+				has(t, r, Warning, parts...)
 				if !slices.ContainsFunc(v.IgnoredActs, func(a IgnoredAct) bool { return a.File == files[i] }) {
 					t.Errorf("%s is not listed as ignored", files[i])
 				}
@@ -302,19 +303,26 @@ func TestStandingIsTheVersions(t *testing.T) {
 }
 
 func TestClock(t *testing.T) { // now is 2026-12-13
-	for at, level := range map[string]string{
-		"2026-12-14T00:00:00Z": Warning, "2027-01-31T00:00:00Z": Warning, "2027-02-01T00:00:00Z": Breach,
+	const good = "2026-12-13T00:00:00Z"
+	for _, c := range []struct{ id, timestamp, breach, warning string }{
+		{"2026-12-14T00:00:00Z", good, "", "its id was minted later than now"},
+		{"2027-01-31T00:00:00Z", good, "", "its id was minted later than now"},
+		{"2027-02-01T00:00:00Z", good, "would seal", ""},
+		{good, "2026-12-14T12:00:00Z", "", "its timestamp is later than now"},
+		{good, "2026-12-14T12:00:01Z", "more than 24 hours", ""},
 	} {
 		f := workspace(t)
-		p := f.act(at, 1, f.put("a", 1, empty), "trial", byHarness, "")
+		p := f.act(c.id, 1, f.put("a", 1, empty), "trial", byHarness, "")
+		f[p] = strings.Replace(f[p], "timestamp: "+c.id, "timestamp: "+c.timestamp, 1)
 		r := check(t, f.write(t))
-		if level == Breach {
-			only(t, r, Breach, p, "would seal")
-		} else {
-			only(t, r, Breach)
-			has(t, r, Warning, p, "its id was minted later than now")
+		if c.breach != "" {
+			only(t, r, Breach, p, c.breach)
+			wantStanding(t, r.Versions[0], "")
+			continue
 		}
-		has(t, r, Warning, p, "its timestamp is later than now")
+		only(t, r, Breach)
+		has(t, r, Warning, p, c.warning)
+		wantStanding(t, r.Versions[0], "trial")
 	}
 }
 

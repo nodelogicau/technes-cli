@@ -172,6 +172,23 @@ func only(t *testing.T, r *Report, level string, parts ...string) {
 	}
 }
 
+// invalid gives the warnings about invalid acts.
+func invalid(r *Report) []string {
+	return slices.DeleteFunc(list(r, Warning), func(s string) bool { return !strings.Contains(s, "invalid act: ") })
+}
+
+// onlyInvalid fails unless one act is reported as invalid, with every part, or
+// none is when there are no parts.
+func onlyInvalid(t *testing.T, r *Report, parts ...string) {
+	t.Helper()
+	want := min(len(parts), 1)
+	if got := invalid(r); len(got) != want {
+		t.Errorf("want %d invalid acts, got:\n%s", want, strings.Join(got, "\n"))
+	} else if want == 1 {
+		has(t, r, Warning, append(parts, "invalid act: ")...)
+	}
+}
+
 // has fails unless some finding of the level holds every part.
 func has(t *testing.T, r *Report, level string, parts ...string) {
 	t.Helper()

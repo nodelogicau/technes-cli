@@ -24,6 +24,10 @@ var outOfReach = map[string]string{
 	"A standing skill goes stale":                       "staleness needs the claims",
 	"An episode's source is gone":                       "staleness needs the episodes",
 	"A superseded version's claim is retracted":         "staleness needs the claims",
+	"An act is corrected on its branch":                 "the files don't show what is shared",
+	"A draft is revised on its branch":                  "the files don't show what is shared",
+	"A version is renumbered before a merge":            "the files don't show that a version was renumbered",
+	"Two versions are standing":                         "about which version a reader offers",
 	"A standing skill fails in use":                     "about what a harness does",
 	"A host without technes reads a skill":              "about a host; the skill being a valid Agent Skill is tested",
 	"A conforming skill is validated as an Agent Skill": "tested against skills-ref in TestReadmeSkillAgrees",
@@ -78,15 +82,16 @@ func sole(t *testing.T, steps ...step) (tree, []string) {
 }
 
 // history checks the standing after some acts. The act at bad, if any, must be
-// reported as invalid, and nothing else may be.
+// reported as invalid, and nothing else may be. The workspace is valid.
 func history(want string, bad int, steps ...step) func(*testing.T) {
 	return func(t *testing.T) {
 		f, files := sole(t, steps...)
 		r := check(t, f.write(t))
+		only(t, r, Breach)
 		if bad < 0 {
-			only(t, r, Breach)
+			onlyInvalid(t, r)
 		} else {
-			only(t, r, Breach, files[bad], "invalid act")
+			onlyInvalid(t, r, files[bad])
 		}
 		wantStanding(t, r.Versions[0], want)
 	}
@@ -360,7 +365,54 @@ var scenarios = map[string]func(*testing.T){
 	"person is edited after a decision": func(t *testing.T) {
 		f, files := sole(t, step{"01", "standing", byPerson, ""})
 		f["technes.yaml"] = strings.Replace(f["technes.yaml"], person, "https://example.com/colleague", 1)
-		only(t, check(t, f.write(t)), Breach, files[0], "invalid act")
+		r := check(t, f.write(t))
+		only(t, r, Breach)
+		onlyInvalid(t, r, files[0])
+	},
+	"A workspace holds an invalid act": history("standing", 1,
+		step{"01", "standing", byPerson, ""}, step{"02", "retired", byHarness, ""}),
+	"A harness approves its own version": history("", 0,
+		step{"01", "standing", byHarness, ""}),
+	"Several decisions came before": func(t *testing.T) {
+		f, files := sole(t, step{"01", "trial", byPerson, ""}, step{"02", "standing", byPerson, ""}, step{"03", "retired", byHarness, ""})
+		decision := strings.TrimSuffix(filepath.Base(files[1]), ".yaml")
+		onlyInvalid(t, check(t, f.write(t)), files[2], decision)
+	},
+	"An act has no timestamp": func(t *testing.T) {
+		f, files := malformed(t)
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[1], "timestamp is missing")
+		wantStanding(t, r.Versions[0], "standing")
+	},
+	"A malformed file is removed": func(t *testing.T) {
+		f, files := malformed(t)
+		delete(f, files[1])
+		wantStanding(t, valid(t, f).Versions[0], "standing")
+	},
+	"A clock was a year ahead": func(t *testing.T) {
+		f, files := sole(t, step{"01", "standing", byPerson, ""}, step{"02", "retired", byPerson, ""})
+		f[files[0]] = strings.Replace(f[files[0]], "timestamp: 2026", "timestamp: 2027", 1)
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[0], "more than 24 hours")
+		wantStanding(t, r.Versions[0], "retired")
+	},
+	"A standing version is edited": func(t *testing.T) {
+		f, files := edited(t)
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[0], "digest")
+		wantStanding(t, r.Versions[0], "")
+	},
+	"The files are restored": func(t *testing.T) {
+		f, _ := edited(t)
+		f["skills/a/v1/a/SKILL.md"] = skillMD("a")
+		wantStanding(t, valid(t, f).Versions[0], "standing")
+	},
+	"An edited version is put on trial": func(t *testing.T) {
+		f, files := edited(t)
+		f.act("2026-12-02T10:00:00Z", 9, f.ref("a/v1/a"), "trial", byHarness, "")
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[0], "digest")
+		wantStanding(t, r.Versions[0], "trial")
 	},
 	"A retired skill is looked up": func(t *testing.T) {
 		f, _ := sole(t, step{"01", "retired", byPerson, ""})
@@ -370,6 +422,22 @@ var scenarios = map[string]func(*testing.T){
 			t.Error("no digest for a retired version")
 		}
 	},
+}
+
+// malformed is a standing version with a later act that has no timestamp.
+func malformed(t *testing.T) (tree, []string) {
+	t.Helper()
+	f, files := sole(t, step{"01", "standing", byPerson, ""}, step{"02", "retired", byPerson, ""})
+	f[files[1]] = strings.Replace(f[files[1]], "timestamp: 2026-12-02T10:00:00Z\n", "", 1)
+	return f, files
+}
+
+// edited is a version that was changed after it was made standing.
+func edited(t *testing.T) (tree, []string) {
+	t.Helper()
+	f, files := sole(t, step{"01", "standing", byPerson, ""})
+	f["skills/a/v1/a/SKILL.md"] += "And this.\n"
+	return f, files
 }
 
 // opaque checks that a reference is accepted whatever it names.
@@ -410,6 +478,12 @@ func TestScenariosAreAccountedFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A change that isn't archived yet holds scenarios of its own.
+	changes, err := filepath.Glob(filepath.Join("..", "..", "..", "openspec", "changes", "*", "specs", "*", "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, changes...)
 	if len(files) == 0 {
 		t.Skip("the specs are not here")
 	}

@@ -12,6 +12,9 @@ Marks:
 - **ambiguous**: more than one reading is possible, and one seemed more natural.
 - **minor**: small, rare, or a matter of wording.
 
+The items are as they were written then. One that the README has since settled
+ends with a line that says how, and the validator follows the README from there.
+
 The worked examples held up: both file digests, the version digest, and the
 month, time and version of every UUID in the README were recomputed and agree.
 
@@ -366,6 +369,10 @@ about files they never approved under that reference.
 **Could say.** "A version or an act is written when it reaches the workspace's
 shared history. Before that, only the two changes named here may be made to it."
 
+**Settled.** *Versions* and *`ACT`* say that both are written once they are
+shared, and that until then whoever wrote one may correct or drop it.
+Renumbering drops the person's own acts, and they decide again.
+
 ## Standing
 
 ### 21. Which faulty acts are skipped (blocking)
@@ -387,6 +394,10 @@ and is listed with the reason.
 **Could say.** "An act is valid when it follows every rule in `ACT` and
 Sharding, names a version whose files match, and is allowed by Whose act it is."
 
+**Settled.** *`ACT`* says what makes a file an act: its form, its place and its
+dates. Anything else is not an act, is a breach, and may be removed. *Invalid*
+is kept for the rules about whose act it is.
+
 ### 22. Standing when the files have changed (blocking)
 
 **Text.** "A version is identified by its skill path together with a digest of
@@ -406,6 +417,10 @@ that path has no standing from it, and the act is listed with that reason.
 **Could say.** In Current standing: "A version's acts are those whose `skill`
 names both its path and its present digest. An act whose digest differs gives the
 files there no standing."
+
+**Settled.** *Current standing* says that standing is for the files an act
+names. An act with another digest gives the files there no standing, as the
+validator already had it.
 
 ### 23. One invalid act makes a workspace invalid for good (blocking)
 
@@ -428,6 +443,9 @@ workspace may hold?
 invalid act is reported as a warning: it has no effect, and a workspace that
 holds one can be valid."
 
+**Settled.** *Whose act it is* makes an invalid act a warning, so a workspace
+that holds one can be valid. The validator reported a breach and was changed.
+
 ### 24. The digest mismatch can't be answered either (ambiguous)
 
 **Text.** "a validator MUST report a version reference, in an act or in
@@ -444,6 +462,10 @@ different fault.
 
 **Could say.** "The second means that the files were changed, or that the
 reference was wrong when written." And say how a wrong act is answered.
+
+**Settled.** *Version references* says that the reference may have been wrong
+when written, and that it is a breach either way. It is corrected before the act
+is shared.
 
 ### 25. An act with a `model` and no `harness` (ambiguous)
 
@@ -519,6 +541,9 @@ retires it. Which decision is named?
 
 **Could say.** "…names the latest decision before it".
 
+**Settled.** *Whose act it is* says that the report names the latest decision
+before the act, as the validator already did.
+
 ### 30. An act dated in the future already counts (ambiguous)
 
 **Text.** "The version's current standing is that of its latest valid act."
@@ -534,6 +559,9 @@ has any effect. "Two or more months" fails an id, and not a `timestamp`.
 **Could say.** "A reader passes over an act whose `timestamp` is later than now",
 and fail a `timestamp` as an id is failed.
 
+**Settled.** *`ACT`* says that a file with a `timestamp` more than 24 hours
+ahead is not an act. The validator counted one with a warning and was changed.
+
 ### 31. "Newest" version (minor)
 
 **Text.** "a reader that offers only one offers the newest." (Current standing)
@@ -544,6 +572,8 @@ goes back to `v1` while `v2` is still `standing`, they differ.
 **Validator.** Doesn't choose; it reports every version's standing.
 
 **Could say.** "…offers the one with the highest version number".
+
+**Settled.** *Current standing* says the highest version number.
 
 ### 32. Types of `harness` and `model`, and `source` itself (minor)
 
