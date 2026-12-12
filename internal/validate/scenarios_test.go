@@ -1,0 +1,443 @@
+package validate
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// The scenarios in ../openspec/specs, which whoever built the validator had not
+// seen. Each is tested here under its own title, or is in outOfReach.
+
+// outOfReach gives the scenarios a validator can't decide, and why.
+var outOfReach = map[string]string{
+	"A conversation has a URL and an episode":           "which record is better is the writer's judgement",
+	"A conversation has a share link":                   "references are opaque",
+	"Only a link that grants access exists":             "references are opaque",
+	"A step comes from a manual":                        "references are opaque",
+	"The relationship is described":                     "about the README's text",
+	"A reader looks for normative coupling":             "about the README's text",
+	"A claim is retracted":                              "staleness needs the claims",
+	"A standing skill goes stale":                       "staleness needs the claims",
+	"An episode's source is gone":                       "staleness needs the episodes",
+	"A superseded version's claim is retracted":         "staleness needs the claims",
+	"A standing skill fails in use":                     "about what a harness does",
+	"A host without technes reads a skill":              "about a host; the skill being a valid Agent Skill is tested",
+	"A conforming skill is validated as an Agent Skill": "tested against skills-ref in TestReadmeSkillAgrees",
+}
+
+func adapted(refs ...string) string {
+	if len(refs) == 1 {
+		return "adapted_from: " + refs[0] + "\n"
+	}
+	return "adapted_from:\n  - " + strings.Join(refs, "\n  - ") + "\n"
+}
+
+func over(refs ...string) string {
+	if len(refs) == 1 {
+		return "supersedes: " + refs[0] + "\n"
+	}
+	return "supersedes:\n  - " + strings.Join(refs, "\n  - ") + "\n"
+}
+
+// walk follows supersedes through a report, as a reader giving a lineage does.
+func walk(t *testing.T, r *Report, from string) (reached, origins []string) {
+	t.Helper()
+	todo := []string{from}
+	for len(todo) > 0 {
+		s := todo[0]
+		todo = todo[1:]
+		if slices.Contains(reached, s) {
+			continue
+		}
+		reached = append(reached, s)
+		v := version(t, r, s)
+		origins = append(origins, v.AdaptedFrom...)
+		for _, ref := range v.Supersedes {
+			todo = append(todo, strings.Split(ref, "@")[0])
+		}
+	}
+	return reached, origins
+}
+
+// sole is a workspace with one version and the acts given about it.
+type step struct{ day, standing, source, policy string }
+
+func sole(t *testing.T, steps ...step) (tree, []string) {
+	t.Helper()
+	f := workspace(t)
+	ref := f.put("a", 1, empty)
+	var files []string
+	for i, s := range steps {
+		files = append(files, f.act("2026-12-"+s.day+"T10:00:00Z", i+1, ref, s.standing, s.source, s.policy))
+	}
+	return f, files
+}
+
+// history checks the standing after some acts. The act at bad, if any, must be
+// reported as invalid, and nothing else may be.
+func history(want string, bad int, steps ...step) func(*testing.T) {
+	return func(t *testing.T) {
+		f, files := sole(t, steps...)
+		r := check(t, f.write(t))
+		if bad < 0 {
+			only(t, r, Breach)
+		} else {
+			only(t, r, Breach, files[bad], "invalid act")
+		}
+		wantStanding(t, r.Versions[0], want)
+	}
+}
+
+const url = "https://github.com/anthropics/skills/tree/main/skills/pdf"
+
+// alone checks one skill outside a workspace.
+func alone(t *testing.T, reasons string) *Report {
+	t.Helper()
+	return check(t, tree{"SKILL.md": skillMD("a"), "technes.yaml": reasons}.writeAs(t, "a"))
+}
+
+// valid checks a workspace that must have no breach.
+func valid(t *testing.T, f tree) *Report {
+	t.Helper()
+	r := check(t, f.write(t))
+	only(t, r, Breach)
+	return r
+}
+
+var scenarios = map[string]func(*testing.T){
+	// profile-declaration
+	"A declared skill is read": func(t *testing.T) {
+		r := alone(t, empty)
+		only(t, r, Breach)
+		if got := r.Versions[0].Profile; got != "technes/0.1" {
+			t.Errorf("profile %q", got)
+		}
+	},
+	"A skill without the key is read": func(t *testing.T) {
+		r := check(t, tree{"SKILL.md": "---\nname: a\ndescription: A.\n---\n", "technes.yaml": "rests_on: 7\n"}.writeAs(t, "a"))
+		only(t, r, Breach)
+	},
+
+	// skill-reasons
+	"A skill's reasons are read": func(t *testing.T) {
+		only(t, alone(t, "rests_on: [a-claim]\ndrawn_from: [an-episode]\n"), Breach)
+		has(t, alone(t, "rests_on: []\n"), Breach, "drawn_from")
+		has(t, alone(t, "drawn_from: []\n"), Breach, "rests_on")
+	},
+	"A declared skill has no technes.yaml": func(t *testing.T) {
+		r := check(t, tree{"SKILL.md": skillMD("a")}.writeAs(t, "a"))
+		only(t, r, Breach, "technes.yaml")
+	},
+	"A writer records a reason": func(t *testing.T) {
+		has(t, alone(t, "rests_on:\n  - ref: c\n    statement: It is so.\ndrawn_from: []\n"), Breach, "rests_on")
+	},
+	"A skill is learned in a conversation with no episode": opaque("https://claude.ai/chat/0123"),
+	"A skill is learned from a failed run":                 opaque("https://github.com/o/r/actions/runs/4821"),
+	"A validator meets a URL":                              opaque("https://claude.ai/chat/0123"),
+	"A validator checks references it cannot resolve":      opaque("urn:nothing:resolves:this"),
+
+	// skill-versions
+	"A harness improves a skill": func(t *testing.T) { changed(t, "SKILL.md", skillMD("a")+"And this.\n") },
+	"A new reason is found": func(t *testing.T) {
+		changed(t, "technes.yaml", "rests_on: [a-claim]\ndrawn_from: []\n")
+	},
+	"A version's lineage is walked": func(t *testing.T) {
+		f := workspace(t)
+		b1 := f.put("b", 1, empty)
+		a1 := f.put("a", 1, empty)
+		a2 := f.put("a", 2, empty+over(a1, b1))
+		f.put("a", 3, empty+over(a2))
+		got, _ := walk(t, valid(t, f), "a/v3/a")
+		if want := []string{"a/v3/a", "a/v2/a", "a/v1/a", "b/v1/b"}; !slices.Equal(got, want) {
+			t.Errorf("reached %v, want %v", got, want)
+		}
+	},
+	"A version is reached by two routes": func(t *testing.T) {
+		f := workspace(t)
+		a1 := f.put("a", 1, empty)
+		b1, c1 := f.put("b", 1, empty+over(a1)), f.put("c", 1, empty+over(a1))
+		f.put("d", 1, empty+over(b1, c1))
+		got, _ := walk(t, valid(t, f), "d/v1/d")
+		if want := []string{"d/v1/d", "b/v1/b", "c/v1/c", "a/v1/a"}; !slices.Equal(got, want) {
+			t.Errorf("reached %v, want %v", got, want)
+		}
+	},
+	"A skill is renamed": func(t *testing.T) {
+		f := workspace(t)
+		s1 := f.put("search-web", 1, empty)
+		s2 := f.put("search-web", 2, empty+over(s1))
+		s3 := f.put("search-web", 3, empty+over(s2))
+		f.put("web-search", 1, empty+over(s3))
+		valid(t, f)
+	},
+	"Two skills are merged into a new one": func(t *testing.T) {
+		f := workspace(t)
+		n, w := f.put("search-news", 1, empty), f.put("search-web", 1, empty)
+		f.put("search", 1, empty+over(n, w))
+		valid(t, f)
+
+		n2 := f.put("search-news", 2, empty+over(n))
+		f.put("search", 1, empty+over(n, n2))
+		has(t, check(t, f.write(t)), Breach, "search/v1", "more than one version of search-news")
+	},
+	"One skill is merged into another": func(t *testing.T) {
+		f := workspace(t)
+		w1 := f.put("search-web", 1, empty)
+		w2 := f.put("search-web", 2, empty+over(w1))
+		w3 := f.put("search-web", 3, empty+over(w2))
+		n1 := f.put("search-news", 1, empty)
+		n2 := f.put("search-news", 2, empty+over(n1))
+		f.put("search-web", 4, empty+over(w3, n2))
+		valid(t, f)
+	},
+	"A skill is split": func(t *testing.T) {
+		f := workspace(t)
+		s1 := f.put("search", 1, empty)
+		s2 := f.put("search", 2, empty+over(s1))
+		f.put("search-web", 1, empty+over(s2))
+		f.put("search-news", 1, empty+over(s2))
+		valid(t, f)
+	},
+	"A first version names its own skill": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty+over("a/v2/a"+zeros))
+		has(t, check(t, f.write(t)), Breach, "a/v1/a", "versions of other skills only")
+	},
+	"One version is superseded": func(t *testing.T) {
+		f := workspace(t)
+		f.put("b", 1, empty+over(f.put("a", 1, empty)))
+		valid(t, f)
+	},
+	"A list of one": func(t *testing.T) {
+		f := workspace(t)
+		f.put("b", 1, empty+"supersedes:\n  - "+f.put("a", 1, empty)+"\n")
+		only(t, check(t, f.write(t)), Breach, "b/v1/b", "two or more")
+	},
+	"A standing skill is renamed": func(t *testing.T) {
+		f := workspace(t)
+		a1 := f.put("a", 1, empty)
+		f.act("2026-12-05T10:00:00Z", 1, a1, "standing", byPerson, "")
+		f.put("b", 1, empty+over(a1))
+		r := valid(t, f)
+		wantStanding(t, version(t, r, "a/v1/a"), "standing")
+		wantStanding(t, version(t, r, "b/v1/b"), "")
+	},
+	"A superseded version is missing from its workspace": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over("a/v1/a"+zeros))
+		only(t, check(t, f.write(t)), Breach, "a/v2/a", "a/v1/a is not in the workspace")
+	},
+	"A copied skill is checked on its own": func(t *testing.T) {
+		r := alone(t, empty+over("a/v1/a"+zeros))
+		only(t, r, Breach)
+		has(t, r, Warning, "a/v1/a", "unresolved")
+	},
+	"Two versions share a name": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over(f.put("a", 1, empty)))
+		r := valid(t, f)
+		a, b := r.Versions[0], r.Versions[1]
+		if a.Skill == b.Skill || *a.Digest == *b.Digest {
+			t.Errorf("not told apart: %v %v", a, b)
+		}
+	},
+
+	// skill-origins
+	"A skill is copied from a repository": from(adapted(url + zeros)),
+	"A skill is made from two others":     from(adapted(url, "https://example.com/b")),
+	"A skill is based on another in the same workspace": func(t *testing.T) {
+		f := workspace(t)
+		f.put("b", 1, empty+adapted(f.put("a", 1, empty)))
+		r := valid(t, f)
+		if v := version(t, r, "b/v1/b"); len(v.AdaptedFrom) != 1 || len(v.Supersedes) != 0 {
+			t.Errorf("adapted from %v, supersedes %v", v.AdaptedFrom, v.Supersedes)
+		}
+	},
+	"A validator meets an origin it cannot reach": from(adapted("https://example.invalid/gone")),
+	"An ordinary Agent Skill is brought in": func(t *testing.T) {
+		from(adapted(url))(t)
+		f := workspace(t)
+		f.put("a", 1, empty)
+		f["skills/a/v1/a/SKILL.md"] = "---\nname: a\ndescription: A.\n---\n"
+		has(t, check(t, f.write(t)), Breach, "a/v1/a", "declare")
+	},
+	"A technes skill with a history is brought in": from(adapted("https://example.com/a/v3/a" + zeros)),
+	"The name is already taken": func(t *testing.T) {
+		f := workspace(t)
+		a2 := f.put("a", 2, empty+over(f.put("a", 1, empty)))
+		f.put("a", 3, empty+over(a2)+adapted(url))
+		valid(t, f)
+	},
+	"The original was standing practice elsewhere": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty+adapted(url))
+		wantStanding(t, valid(t, f).Versions[0], "")
+	},
+	"The original is updated": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url+"/v1")))+adapted(url+"/v2"))
+		valid(t, f)
+	},
+	"A later version's origin is asked for": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url))))
+		if _, got := walk(t, valid(t, f), "a/v2/a"); !slices.Equal(got, []string{url}) {
+			t.Errorf("origins %v", got)
+		}
+	},
+
+	// skill-standing
+	"A skill is listed": func(t *testing.T) {
+		f := workspace(t)
+		ref := f.put("a", 1, empty)
+		before := *valid(t, f).Versions[0].Digest
+		f.act("2026-12-05T10:00:00Z", 1, ref, "standing", byPerson, "")
+		v := valid(t, f).Versions[0]
+		wantStanding(t, v, "standing")
+		if *v.Digest != before {
+			t.Error("the digest changed")
+		}
+	},
+	"A version's history is read": history("retired", -1,
+		step{"01", "drafted", byHarness, ""}, step{"02", "trial", byHarness, ""}, step{"03", "standing", byPerson, ""}, step{"04", "retired", byPerson, ""}),
+	"The latest act is invalid": history("trial", 1,
+		step{"01", "trial", byHarness, ""}, step{"02", "standing", byHarness, ""}),
+	"Two branches are merged": history("standing", 2,
+		step{"01", "trial", byHarness, ""}, step{"02", "standing", byPerson, ""}, step{"03", "retired", byHarness, ""}),
+	"A harness tries to list its own draft": func(t *testing.T) {
+		history("drafted", 1, step{"01", "drafted", byHarness, ""}, step{"02", "standing", "\n  harness: claude", ""})(t)
+	},
+	"A person's policy lists a skill": history("standing", -1,
+		step{"01", "trial", byHarness, ""}, step{"02", "standing", byHarness, "after-a-week"}),
+	"A harness writes a new skill": history("trial", -1,
+		step{"01", "drafted", byHarness, ""}, step{"02", "trial", byHarness, ""}),
+	"A trial fails": history("retired", -1,
+		step{"01", "trial", byHarness, ""}, step{"02", "retired", byHarness, ""}),
+	"A harness retires a standing skill": history("standing", 1,
+		step{"01", "standing", byPerson, ""}, step{"02", "retired", byHarness, ""}),
+	"A harness demotes a standing skill": func(t *testing.T) {
+		for _, s := range []string{"trial", "drafted"} {
+			history("standing", 1, step{"01", "standing", byHarness, "p"}, step{"02", s, byHarness, ""})(t)
+		}
+	},
+	"A harness revives a skill the person retired": history("retired", 1,
+		step{"01", "retired", byPerson, ""}, step{"02", "trial", byHarness, ""}),
+	"The person retires a standing skill": history("retired", -1,
+		step{"01", "standing", byPerson, ""}, step{"02", "retired", byPerson, ""}),
+	"A policy retires a stale skill": history("retired", -1,
+		step{"01", "standing", byPerson, ""}, step{"02", "retired", byHarness, "retire-stale"}),
+	"Two people use the same skill": func(t *testing.T) {
+		mine, _ := sole(t, step{"01", "standing", byPerson, ""})
+		theirs, _ := sole(t)
+		theirs["technes.yaml"] = strings.Replace(theirs["technes.yaml"], person, "https://example.com/colleague", 1)
+		wantStanding(t, valid(t, mine).Versions[0], "standing")
+		wantStanding(t, valid(t, theirs).Versions[0], "")
+	},
+	"A team adopts a skill": history("standing", -1,
+		step{"01", "standing", byOther, "what-the-team-adopts"}),
+	"A team adopts a skill and a member has no such policy": history("", 0,
+		step{"01", "standing", byOther, ""}),
+	"A colleague retires a standing skill": history("standing", 1,
+		step{"01", "standing", byPerson, ""}, step{"02", "retired", byOther, ""}),
+	"A colleague contributes a skill": func(t *testing.T) {
+		history("trial", -1, step{"01", "trial", byOther, ""})(t)
+		history("trial", 1, step{"01", "trial", byOther, ""}, step{"02", "standing", byOther, ""})(t)
+	},
+	"A workspace is handed over": func(t *testing.T) {
+		f := workspace(t)
+		f["technes.yaml"] = strings.Replace(f["technes.yaml"], person, "https://example.com/colleague", 1)
+		f.put("a", 1, empty+adapted(url))
+		wantStanding(t, valid(t, f).Versions[0], "")
+	},
+	"The person's URI changes": func(t *testing.T) {
+		history("standing", -1, step{"01", "standing", byPerson, ""})(t)
+		history("", 0, step{"01", "standing", "\n  author: https://github.com/renamed", ""})(t)
+	},
+	"person is edited after a decision": func(t *testing.T) {
+		f, files := sole(t, step{"01", "standing", byPerson, ""})
+		f["technes.yaml"] = strings.Replace(f["technes.yaml"], person, "https://example.com/colleague", 1)
+		only(t, check(t, f.write(t)), Breach, files[0], "invalid act")
+	},
+	"A retired skill is looked up": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "retired", byPerson, ""})
+		v := valid(t, f).Versions[0]
+		wantStanding(t, v, "retired")
+		if v.Digest == nil {
+			t.Error("no digest for a retired version")
+		}
+	},
+}
+
+// opaque checks that a reference is accepted whatever it names.
+func opaque(ref string) func(*testing.T) {
+	return func(t *testing.T) {
+		only(t, alone(t, "rests_on:\n  - "+ref+"\ndrawn_from:\n  - "+ref+"\n"), Breach)
+	}
+}
+
+// from checks that a v1 with these origins is valid.
+func from(origins string) func(*testing.T) {
+	return func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty+origins)
+		if v := valid(t, f).Versions[0]; len(v.AdaptedFrom) == 0 {
+			t.Error("no origin in the report")
+		}
+	}
+}
+
+// changed checks that changing a file after an act named the version shows.
+func changed(t *testing.T, file, data string) {
+	t.Helper()
+	f, files := sole(t, step{"01", "trial", byHarness, ""})
+	f["skills/a/v1/a/"+file] = data
+	only(t, check(t, f.write(t)), Breach, files[0], "digest")
+}
+
+func TestScenarios(t *testing.T) {
+	for title, f := range scenarios {
+		t.Run(title, f)
+	}
+}
+
+// Every scenario in the specs is tested or has a reason not to be.
+func TestScenariosAreAccountedFor(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", "openspec", "specs", "*", "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) == 0 {
+		t.Skip("the specs are not here")
+	}
+	found := map[string]bool{}
+	for _, file := range files {
+		if filepath.Base(filepath.Dir(file)) == "version-readiness" {
+			continue // about how the validator is made
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`(?m)^#### Scenario: (.+)$`).FindAllStringSubmatch(string(data), -1) {
+			title := m[1]
+			found[title] = true
+			if _, skipped := outOfReach[title]; (scenarios[title] != nil) == skipped {
+				t.Errorf("%s: %q must be in one of scenarios and outOfReach", file, title)
+			}
+		}
+	}
+	for title := range scenarios {
+		if !found[title] {
+			t.Errorf("%q is in no spec", title)
+		}
+	}
+	for title := range outOfReach {
+		if !found[title] {
+			t.Errorf("%q is in no spec", title)
+		}
+	}
+}

@@ -11,7 +11,7 @@ import (
 
 // The copies in testdata are the README's own text, when it is here to compare.
 func TestExamplesAreTheReadmes(t *testing.T) {
-	text, err := os.ReadFile("../../../given/README.md")
+	text, err := os.ReadFile("../../../README.md")
 	if err != nil {
 		t.Skip("the README is not beside the module")
 	}

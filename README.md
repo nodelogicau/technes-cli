@@ -126,7 +126,12 @@ specification doesn't say to.
 `go test ./...` runs them. The agreement tests use `skills-ref` from
 `$SKILLS_REF`, or from `../venv/bin/skills-ref`, and are skipped without it. The
 README's examples are copied into `internal/validate/testdata/readme`, and are
-compared with `../given/README.md` when that is there.
+compared with `../README.md`.
+
+`scenarios_test.go` was added after the validator was built, by the README's
+authors. It tests each scenario in `../openspec/specs` that can be decided from
+the files, and gives a reason for each that can't. The builder had not seen
+them, and no correction to the validator was needed.
 
 ## What was read
 
