@@ -78,14 +78,15 @@ without a guess.
 | A URI is used where one is known | The files don't show what the writer knew. |
 | No copy of a claim's statement, an episode's content or a quote | An entry or comment doesn't show where its words came from. |
 | `drawn_from` names only things that happened, and the best record of each | References are opaque. |
-| No reference that grants access | References are opaque, even a URL with a password in it (feedback 10). |
+| No reference that grants access | That is a guess. There is a warning for a URL with a password, or with a parameter named like a token or a signature. It gives the entry's place and not the entry, but the report's `adapted_from` has what the file has. |
 | **Versions** | |
 | A version's files never change | Only a digest in an act or a later `supersedes` can show it, and that is checked. With none there is a warning. |
 | Each new version takes the next number | A gap is reported, through `supersedes`. A version removed from the end is seen only if something names it. |
+| Running a skill doesn't write into its version | Only what was left there shows, as a digest that doesn't match. |
 | A version that replaces another skill names it | The files don't show that it replaces one. |
 | **Skills from elsewhere** | |
 | A version made from another skill has `adapted_from`, with a digest where possible | The files don't show it was made from one. |
-| An entry of `adapted_from` in the form of a version reference | It is opaque (feedback 19). |
+| An entry of `adapted_from` in the form of a version reference | It may name a version in another workspace, and the README says not to check it. |
 | Reasons are carried over only where relied on | That is a judgement. |
 | **Standing** | |
 | Standing is not recorded in a version's files | Only a `standing` key in its `technes.yaml` is checked, as the README says. |

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -145,20 +146,23 @@ func (c *checker) list(rel string) ([]fs.DirEntry, error) {
 	return entries, err
 }
 
-// stray reports what is under skills/ and not in a version.
+// stray reports what is under skills/ and not in a version. A name that begins
+// with a dot is passed over, unless it leads to a skill.
 func (c *checker) stray(rel string) error {
 	files, skill := false, false
 	err := filepath.WalkDir(c.abs(rel), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		files = true
+		r, err := filepath.Rel(c.root, p)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(strings.Split(filepath.ToSlash(r), "/"), hidden) {
+			files = true
+		}
 		if d.Name() == "SKILL.md" {
 			skill = true
-			r, err := filepath.Rel(c.root, p)
-			if err != nil {
-				return err
-			}
 			c.breach(filepath.ToSlash(r), secVersions, "a version is kept at skills/<name>/v<n>/<name>/, and this skill is not")
 		}
 		return nil

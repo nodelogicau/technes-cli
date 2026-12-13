@@ -228,7 +228,7 @@ func TestMissingFiles(t *testing.T) {
 
 func TestDigest(t *testing.T) {
 	f := tree{}
-	for _, p := range []string{"SKILL.md", "a", "a/b", "a-b", "a.b", ".hidden", "é", "𐀀", "ﬀ"} {
+	for _, p := range []string{"SKILL.md", "a", "a/b", "a-b", "a.b", ".hidden", "é", "𐀀", "ﬀ", "ds_store", "a/desktop.ini.md"} {
 		if p != "a" {
 			f["skills/x/"+p] = "text of " + p
 		}
@@ -237,9 +237,37 @@ func TestDigest(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "skills/x/empty"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	got, problems, err := digest(filepath.Join(root, "skills/x"))
-	if want := f.ref("x"); err != nil || len(problems) > 0 || "x@"+got != want {
+	want := f.ref("x")
+	for _, p := range []string{".DS_Store", "a/Thumbs.db", "empty/desktop.ini"} {
+		if err := os.WriteFile(filepath.Join(root, "skills/x", p), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, problems, leftOut, err := digest(filepath.Join(root, "skills/x"))
+	if len(leftOut) != 3 {
+		t.Errorf("left out %v", leftOut)
+	}
+	if err != nil || len(problems) > 0 || "x@"+got != want {
 		t.Errorf("got %s %v %v, want %s", got, problems, err, want)
+	}
+}
+
+func TestGrantsAccess(t *testing.T) {
+	for s, want := range map[string]bool{
+		"https://ben:hunter2@example.com/log":            true,
+		"https://example.com/log?a=1&token=x":            true,
+		"https://b.s3.amazonaws.com/k?X-Amz-Signature=x": true,
+		"https://example.com/log?sig=x@sha256:0":         true,
+		"https://ben@example.com/log":                    false,
+		"https://example.com/log?page=2":                 false,
+		"https://example.com/tokens/signature":           false,
+		"clm_01a24426-e78b-7e8e-8dbd-9d7381e74ef5":       false,
+		"a note: ask me?token=1":                         false,
+		"https://example.com/%zz":                        false,
+	} {
+		if got := grantsAccess(s); got != want {
+			t.Errorf("%s: %v", s, got)
+		}
 	}
 }
 

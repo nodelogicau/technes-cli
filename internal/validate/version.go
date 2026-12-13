@@ -30,9 +30,14 @@ func parseRef(s string) (ref, bool) {
 	return ref{name: m[1], number: m[2], digest: m[4]}, true
 }
 
+// desktopFiles are written by a desktop that shows a directory. They are not
+// part of a version.
+var desktopFiles = []string{".DS_Store", "Thumbs.db", "desktop.ini"}
+
 // digest computes a version digest. The problems are what the directory holds
-// that a version must not; when there are any, it has no digest.
-func digest(dir string) (value string, problems []string, err error) {
+// that a version must not; when there are any, it has no digest. The files left
+// out are those a desktop added.
+func digest(dir string) (value string, problems, leftOut []string, err error) {
 	type line struct{ path, text string }
 	var lines []line
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -53,6 +58,8 @@ func digest(dir string) (value string, problems []string, err error) {
 			problems = append(problems, fmt.Sprintf("the path %q contains a line feed", rel))
 		case !utf8.ValidString(rel):
 			problems = append(problems, fmt.Sprintf("the path %q is not UTF-8", rel))
+		case slices.Contains(desktopFiles, d.Name()):
+			leftOut = append(leftOut, rel)
 		default:
 			data, err := os.ReadFile(p)
 			if err != nil {
@@ -63,7 +70,7 @@ func digest(dir string) (value string, problems []string, err error) {
 		return nil
 	})
 	if err != nil || len(problems) > 0 {
-		return "", problems, err
+		return "", problems, leftOut, err
 	}
 	// Byte order of UTF-8 is code point order.
 	slices.SortFunc(lines, func(a, b line) int { return strings.Compare(a.path, b.path) })
@@ -71,5 +78,5 @@ func digest(dir string) (value string, problems []string, err error) {
 	for _, l := range lines {
 		h.Write([]byte(l.text))
 	}
-	return fmt.Sprintf("sha256:%x", h.Sum(nil)), nil, nil
+	return fmt.Sprintf("sha256:%x", h.Sum(nil)), nil, leftOut, nil
 }

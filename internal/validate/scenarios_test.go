@@ -64,7 +64,10 @@ func walk(t *testing.T, r *Report, from string) (reached, origins []string) {
 		v := version(t, r, s)
 		origins = append(origins, v.AdaptedFrom...)
 		for _, ref := range v.Supersedes {
-			todo = append(todo, strings.Split(ref, "@")[0])
+			to, d, _ := strings.Cut(ref, "@")
+			if *version(t, r, to).Digest == d {
+				todo = append(todo, to)
+			}
 		}
 	}
 	return reached, origins
@@ -100,7 +103,20 @@ func history(want string, bad int, steps ...step) func(*testing.T) {
 	}
 }
 
-const url = "https://github.com/anthropics/skills/tree/main/skills/pdf"
+const published = "https://github.com/anthropics/skills/tree/main/skills/pdf"
+
+// added puts a file in a standing version, which then is not what was approved.
+func added(name string) func(*testing.T) {
+	return func(t *testing.T) {
+		f, files := sole(t, step{"01", "standing", byPerson, ""})
+		f["skills/a/v1/a/"+name] = "x"
+		r := check(t, f.write(t))
+		only(t, r, Breach, files[0], "the digest given for")
+		wantStanding(t, r.Versions[0], "")
+		delete(f, "skills/a/v1/a/"+name)
+		wantStanding(t, valid(t, f).Versions[0], "standing")
+	}
+}
 
 // slip is a trial and then a standing act whose source went wrong: the second
 // must be a breach, and give the version no standing.
@@ -184,7 +200,7 @@ var scenarios = map[string]func(*testing.T){
 	},
 	"An origin is repeated": func(t *testing.T) {
 		f := workspace(t)
-		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url)))+adapted(url))
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(published)))+adapted(published))
 		valid(t, f)
 	},
 	"A workspace follows a later version": func(t *testing.T) {
@@ -264,6 +280,98 @@ var scenarios = map[string]func(*testing.T){
 		r := check(t, f.write(t))
 		only(t, r, Breach, "a/v1/a/technes.yaml", "standing key")
 		wantStanding(t, r.Versions[0], "")
+	},
+
+	// what a version may hold
+	"A desktop adds a file": func(t *testing.T) {
+		f, _ := sole(t, step{"01", "standing", byPerson, ""})
+		f["skills/a/v1/a/.DS_Store"] = "x"
+		r := valid(t, f)
+		has(t, r, Warning, "skills/a/v1/a/.DS_Store", "not part of the version")
+		wantStanding(t, r.Versions[0], "standing")
+	},
+	"A script leaves compiled code": added("scripts/__pycache__/run.cpython-313.pyc"),
+	"A hidden file is added":        added(".config"),
+	"A version holds a link": func(t *testing.T) {
+		f, files := sole(t, step{"01", "standing", byPerson, ""})
+		root := f.write(t)
+		if err := os.Symlink("SKILL.md", filepath.Join(root, "skills/a/v1/a/link")); err != nil {
+			t.Skip(err)
+		}
+		r := check(t, root)
+		has(t, r, Breach, "skills/a/v1/a", "symbolic link")
+		has(t, r, Breach, files[0], "can't be given a digest")
+		wantStanding(t, r.Versions[0], "")
+	},
+	"One name is written in two ways": func(t *testing.T) {
+		digests := map[string]bool{}
+		for _, name := range []string{"caf\u00e9.md", "cafe\u0301.md"} {
+			r := check(t, tree{"SKILL.md": skillMD("a"), "technes.yaml": empty, name: "x"}.writeAs(t, "a"))
+			only(t, r, Breach)
+			digests[*r.Versions[0].Digest] = true
+		}
+		if len(digests) != 2 {
+			t.Error("the digests are the same")
+		}
+	},
+	"A skill is not in a version": func(t *testing.T) {
+		f := workspace(t)
+		f["skills/search-web/SKILL.md"] = skillMD("search-web")
+		only(t, check(t, f.write(t)), Breach, "skills/search-web/SKILL.md")
+	},
+	"A note lies beside the skills": func(t *testing.T) {
+		f := workspace(t)
+		f["skills/README.md"], f["skills/.gitkeep"], f["skills/.cache/x/y"] = "x", "", "x"
+		only(t, valid(t, f), Warning, "skills/README.md")
+		f["skills/.cache/x/SKILL.md"] = skillMD("x")
+		only(t, check(t, f.write(t)), Breach, "skills/.cache/x/SKILL.md")
+	},
+	"A version holds an example skill": func(t *testing.T) {
+		f := workspace(t)
+		f["skills/a/v1/a/examples/hello/SKILL.md"] = "---\nname: hello\ndescription: A.\n---\n"
+		f.put("a", 1, empty)
+		if r := valid(t, f); len(r.Versions) != 1 {
+			t.Errorf("%d versions", len(r.Versions))
+		}
+	},
+	"Two versions name each other": func(t *testing.T) {
+		f := workspace(t)
+		a := f.put("a", 1, over(f.put("b", 1, empty))+empty)
+		f.put("b", 1, over(a)+empty) // changed after a named it
+		r := check(t, f.write(t))
+		only(t, r, Breach, "skills/a/v1/a/technes.yaml", "the digest given for b/v1/b")
+		for from, want := range map[string][]string{"a/v1/a": {"a/v1/a"}, "b/v1/b": {"b/v1/b", "a/v1/a"}} {
+			if got, _ := walk(t, r, from); !slices.Equal(got, want) {
+				t.Errorf("from %s: %v", from, got)
+			}
+		}
+	},
+	"An origin looks like a version that isn't here": func(t *testing.T) {
+		f := workspace(t)
+		f.put("a", 1, empty+adapted("gone/v3/gone@sha256:"+strings.Repeat("0", 64)))
+		r := valid(t, f)
+		for _, w := range list(r, Warning) {
+			if strings.Contains(w, "gone") {
+				t.Error(w)
+			}
+		}
+	},
+	"A version is both replaced and adapted": func(t *testing.T) {
+		f := workspace(t)
+		b := f.put("b", 1, empty)
+		f.put("a", 1, empty+over(b)+adapted(b))
+		has(t, valid(t, f), Warning, "skills/a/v1/a/technes.yaml", "supersedes and in adapted_from")
+	},
+	"A URL has a password in it": func(t *testing.T) {
+		const secret = "https://ben:hunter2@example.com/log"
+		r := alone(t, "rests_on: []\ndrawn_from:\n  - epi_1\n  - "+secret+"\n  - "+secret+"\n")
+		only(t, r, Breach)
+		has(t, r, Warning, "entry 2 of drawn_from", "grants access")
+		for _, w := range list(r, Warning) {
+			if strings.Contains(w, "hunter2") {
+				t.Error("a warning repeats the password")
+			}
+		}
 	},
 
 	// act-index
@@ -470,8 +578,8 @@ var scenarios = map[string]func(*testing.T){
 	},
 
 	// skill-origins
-	"A skill is copied from a repository": from(adapted(url + zeros)),
-	"A skill is made from two others":     from(adapted(url, "https://example.com/b")),
+	"A skill is copied from a repository": from(adapted(published + zeros)),
+	"A skill is made from two others":     from(adapted(published, "https://example.com/b")),
 	"A skill is based on another in the same workspace": func(t *testing.T) {
 		f := workspace(t)
 		f.put("b", 1, empty+adapted(f.put("a", 1, empty)))
@@ -482,7 +590,7 @@ var scenarios = map[string]func(*testing.T){
 	},
 	"A validator meets an origin it cannot reach": from(adapted("https://example.invalid/gone")),
 	"An ordinary Agent Skill is brought in": func(t *testing.T) {
-		from(adapted(url))(t)
+		from(adapted(published))(t)
 		f := workspace(t)
 		f.put("a", 1, empty)
 		f["skills/a/v1/a/SKILL.md"] = "---\nname: a\ndescription: A.\n---\n"
@@ -492,23 +600,23 @@ var scenarios = map[string]func(*testing.T){
 	"The name is already taken": func(t *testing.T) {
 		f := workspace(t)
 		a2 := f.put("a", 2, empty+over(f.put("a", 1, empty)))
-		f.put("a", 3, empty+over(a2)+adapted(url))
+		f.put("a", 3, empty+over(a2)+adapted(published))
 		valid(t, f)
 	},
 	"The original was standing practice elsewhere": func(t *testing.T) {
 		f := workspace(t)
-		f.put("a", 1, empty+adapted(url))
+		f.put("a", 1, empty+adapted(published))
 		wantStanding(t, valid(t, f).Versions[0], "")
 	},
 	"The original is updated": func(t *testing.T) {
 		f := workspace(t)
-		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url+"/v1")))+adapted(url+"/v2"))
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(published+"/v1")))+adapted(published+"/v2"))
 		valid(t, f)
 	},
 	"A later version's origin is asked for": func(t *testing.T) {
 		f := workspace(t)
-		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(url))))
-		if _, got := walk(t, valid(t, f), "a/v2/a"); !slices.Equal(got, []string{url}) {
+		f.put("a", 2, empty+over(f.put("a", 1, empty+adapted(published))))
+		if _, got := walk(t, valid(t, f), "a/v2/a"); !slices.Equal(got, []string{published}) {
 			t.Errorf("origins %v", got)
 		}
 	},
@@ -610,7 +718,7 @@ var scenarios = map[string]func(*testing.T){
 	"A workspace is handed over": func(t *testing.T) {
 		f := workspace(t)
 		f["technes.yaml"] = strings.Replace(f["technes.yaml"], person, "https://example.com/colleague", 1)
-		f.put("a", 1, empty+adapted(url))
+		f.put("a", 1, empty+adapted(published))
 		wantStanding(t, valid(t, f).Versions[0], "")
 	},
 	"The person's URI changes": func(t *testing.T) {

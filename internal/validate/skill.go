@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path"
 	"regexp"
@@ -25,7 +26,7 @@ var (
 // version for a skill in a workspace that doesn't declare the profile.
 func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 	v := &Version{Skill: name, dir: rel, name: name, IgnoredActs: []IgnoredAct{}, Supersedes: []string{}, AdaptedFrom: []string{}}
-	d, problems, err := digest(c.abs(rel))
+	d, problems, leftOut, err := digest(c.abs(rel))
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +79,9 @@ func (c *checker) skill(rel, name string, inWorkspace bool) (*Version, error) {
 	}
 	if v.Profile != "" && v.Profile != Profile {
 		return v, nil
+	}
+	for _, p := range leftOut {
+		c.warn(path.Join(rel, p), secReferences, "is not part of the version, and the digest leaves it out")
 	}
 	for _, p := range problems {
 		c.breach(path.Join(rel, "."), secReferences, "a version can't be given a digest: %s", p)
@@ -259,6 +263,11 @@ func (c *checker) reasons(v *Version, file string, m mapping, inWorkspace bool) 
 	}
 	if m.has("adapted_from") {
 		v.AdaptedFrom = c.oneOrMore(file, secElsewhere, "adapted_from", m.values["adapted_from"])
+		for _, s := range v.AdaptedFrom {
+			if slices.Contains(v.Supersedes, s) {
+				c.warn(file, secElsewhere, "the same version is in supersedes and in adapted_from, which is for a skill this one does not replace")
+			}
+		}
 	}
 }
 
@@ -273,7 +282,10 @@ func (c *checker) entries(file, section, field string, n *yaml.Node) []string {
 		}
 		// supersedes has a stricter rule of its own.
 		if field != "supersedes" && slices.Contains(out, s) {
-			c.warn(file, section, "%s names %q more than once", field, s)
+			c.warn(file, section, "entry %d of %s is there more than once", i+1, field)
+		}
+		if grantsAccess(s) {
+			c.warn(file, secTechnes, "entry %d of %s looks as if it grants access to what it names", i+1, field)
 		}
 		out = append(out, s)
 	}
@@ -294,7 +306,31 @@ func (c *checker) oneOrMore(file, section, field string, n *yaml.Node) []string 
 		c.breach(file, section, "%s %s", field, problem)
 		return []string{}
 	}
+	if grantsAccess(s) {
+		c.warn(file, secTechnes, "%s looks as if it grants access to what it names", field)
+	}
 	return []string{s}
+}
+
+// accessParameters are names commonly given to a token or a signature in a URL.
+var accessParameters = []string{"access_token", "api_key", "apikey", "auth", "sig", "signature", "token", "x-amz-signature", "x-goog-signature"}
+
+// grantsAccess guesses whether a reference opens what it names. Whoever warns
+// about one must not print it.
+func grantsAccess(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if password, ok := u.User.Password(); ok && password != "" {
+		return true
+	}
+	for name := range u.Query() {
+		if slices.Contains(accessParameters, strings.ToLower(name)) {
+			return true
+		}
+	}
+	return false
 }
 
 // supersedes checks what can be told of the field without a workspace.

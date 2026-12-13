@@ -234,6 +234,10 @@ NOT check the form of an entry.
 **Could say.** "A validator does not check this", or "A validator MAY warn about
 an entry that looks like it grants access".
 
+**Settled.** *`technes.yaml`* says that a validator may warn about such an
+entry, without repeating it, and that it is never a breach. The validator said
+nothing, and now warns.
+
 ### 11. Blank and repeated entries (minor)
 
 **Text.** "A validator MUST reject an entry that is not a string or is empty."
@@ -287,6 +291,10 @@ that isn't in a version is a warning.
 **Could say.** "Every `SKILL.md` under `skills/` is in a version's directory at
 that path. Other files there are not part of the profile."
 
+**Settled.** *Versions* says that every `SKILL.md` under `skills/` is in a
+version's directory, and that other files are no part of the profile. The
+validator already had it so, and now passes over names that begin with a dot.
+
 ### 14. Files the operating system adds count in the digest (ambiguous)
 
 **Text.** "Take every file at any depth under the version's directory." (Version
@@ -301,6 +309,10 @@ bundled script runs. The text is clear, but the consequence looks unintended.
 
 **Could say.** "This includes hidden files and files that version control
 ignores. Running a skill must not write into its directory."
+
+**Settled.** *Version references* leaves `.DS_Store`, `Thumbs.db` and
+`desktop.ini` out of a version. Every other file counts, `__pycache__` included.
+The validator counted all of them and was changed.
 
 ### 15. File names that aren't UTF-8, and things that aren't files (minor)
 
@@ -321,6 +333,10 @@ has no digest, so every reference to it is a breach too.
 **Could say.** "…or anything but regular files, whose paths MUST be valid UTF-8
 and are not normalised. A version that breaks this has no digest, and no
 reference to it matches."
+
+**Settled.** *Version references* says that a version holds only regular files
+whose paths are UTF-8, that paths are not normalised, and that a version that
+breaks this has no digest. The validator already had it so.
 
 ### 16. A skill checked on its own, but lying in a workspace (ambiguous)
 
@@ -379,6 +395,9 @@ version names itself.
 **Could say.** "A reader stops at a reference whose digest does not match, and
 says so."
 
+**Settled.** *Renaming, merging and splitting* says that a reader doesn't follow
+a reference whose digest doesn't match, and says that it stopped there.
+
 ### 19. A version reference in `adapted_from` is never checked (minor)
 
 **Text.** "The entry is then a version reference, such as
@@ -397,6 +416,10 @@ validator".
 
 **Could say.** "A validator does not check an `adapted_from` entry, even one in
 the form of a version reference."
+
+**Settled.** *Skills from elsewhere* says that a validator doesn't check an
+entry against the workspace, as the validator already had it. One entry in both
+fields is a warning, which is new.
 
 ### 20. When has a version or an act been written? (ambiguous)
 
