@@ -36,7 +36,40 @@ func TestMain(m *testing.M) {
 	case os.Getenv("TECHNES_TEST_TOOL") != "":
 		os.Exit(Execute(os.Args[1:], System()))
 	}
-	os.Exit(m.Run())
+	dir, err := installStandIn()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	standInDir = dir
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// standInDir holds the particulars command that every test runs.
+var standInDir string
+
+// installStandIn copies the test binary to a new directory as particulars. It is
+// a copy because Windows doesn't delete a link to a program that is running.
+func installStandIn() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(exe)
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "technes-stand-in-")
+	if err != nil {
+		return "", err
+	}
+	name := "particulars"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return dir, os.WriteFile(filepath.Join(dir, name), data, 0o755)
 }
 
 // store is what the stand-in holds, in the JSON of particulars show, by id.
@@ -112,26 +145,8 @@ func newEnv(t *testing.T) *env {
 			"source": map[string]any{"author": ada, "harness": "claude"}, "retracted": false,
 		}
 	}
-	bin := t.TempDir()
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := "particulars"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	if err := os.Link(exe, filepath.Join(bin, name)); err != nil {
-		data, err := os.ReadFile(exe)
-		if err == nil {
-			err = os.WriteFile(filepath.Join(bin, name), data, 0o755)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin)
-	t.Setenv("STAND_IN", filepath.Join(bin, "claims.json"))
+	t.Setenv("PATH", standInDir)
+	t.Setenv("STAND_IN", filepath.Join(t.TempDir(), "claims.json"))
 	e.save()
 	return e
 }

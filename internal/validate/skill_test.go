@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -281,6 +282,9 @@ func TestNoDigest(t *testing.T) {
 	only(t, r, Breach, "link", "symbolic link")
 	if r.Versions[0].Digest != nil {
 		t.Error("it has a digest")
+	}
+	if runtime.GOOS == "windows" {
+		return // it has no file names with a line feed
 	}
 	f["a\nb"] = "x"
 	only(t, check(t, f.writeAs(t, "a")), Breach, "line feed")
