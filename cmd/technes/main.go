@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nodelogicau/technes/cli/internal/validate"
+	"github.com/nodelogicau/technes-cli/internal/validate"
 )
 
 const usage = "usage: technes validate [path] [--json]"

@@ -9,11 +9,12 @@ import (
 	"testing"
 )
 
-// The copies in testdata are the README's own text, when it is here to compare.
+// The examples in testdata are the README's own text. testdata/profile holds the
+// README and specs of technes/0.1, copied from the technes repository.
 func TestExamplesAreTheReadmes(t *testing.T) {
-	text, err := os.ReadFile("../../../README.md")
+	text, err := os.ReadFile("testdata/profile/README.md")
 	if err != nil {
-		t.Skip("the README is not beside the module")
+		t.Fatal(err)
 	}
 	files, err := filepath.Glob("testdata/readme/*")
 	if err != nil || len(files) == 0 {

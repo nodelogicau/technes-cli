@@ -1,0 +1,21 @@
+# Origin: nodelogicau/episodes-cli .golangci.yml @ 93ae1917f4db
+version: "2"
+linters:
+  default: standard
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - unused
+    - ineffassign
+    - misspell
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - fmt.Fprint
+formatters:
+  enable:
+    - gofmt
+    - goimports

@@ -1,4 +1,4 @@
-module github.com/nodelogicau/technes/cli
+module github.com/nodelogicau/technes-cli
 
 go 1.25
 

@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// The scenarios in ../openspec/specs, which whoever built the validator had not
+// The scenarios in the technes repository's openspec/specs, which whoever built the validator had not
 // seen. Each is tested here under its own title, or is in outOfReach.
 
 // outOfReach gives the scenarios a validator can't decide, and why.
@@ -869,24 +869,15 @@ func TestScenarios(t *testing.T) {
 
 // Every scenario in the specs is tested or has a reason not to be.
 func TestScenariosAreAccountedFor(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", "..", "..", "openspec", "specs", "*", "spec.md"))
+	files, err := filepath.Glob(filepath.Join("testdata", "profile", "specs", "*", "spec.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A change that isn't archived yet holds scenarios of its own.
-	changes, err := filepath.Glob(filepath.Join("..", "..", "..", "openspec", "changes", "*", "specs", "*", "spec.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	files = append(files, changes...)
 	if len(files) == 0 {
-		t.Skip("the specs are not here")
+		t.Fatal("the specs are not in testdata")
 	}
 	found := map[string]bool{}
 	for _, file := range files {
-		if filepath.Base(filepath.Dir(file)) == "version-readiness" {
-			continue // about how the validator is made
-		}
 		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)

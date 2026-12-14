@@ -1,0 +1,2 @@
+# Keep text files LF on every platform. The tests take digests of testdata.
+* text=auto eol=lf
