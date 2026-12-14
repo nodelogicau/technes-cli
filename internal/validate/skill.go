@@ -251,7 +251,11 @@ func (c *checker) reasons(v *Version, file string, m mapping, inWorkspace bool) 
 		case n.Kind != yaml.SequenceNode:
 			c.breach(file, secTechnes, "%s must be a list, not %s", field, typeOf(n))
 		default:
-			c.entries(file, secTechnes, field, n)
+			if entries := c.entries(file, secTechnes, field, n); field == "rests_on" {
+				v.RestsOn = entries
+			} else {
+				v.DrawnFrom = entries
+			}
 		}
 	}
 	if !inOrder(m.keys, technesFields) {

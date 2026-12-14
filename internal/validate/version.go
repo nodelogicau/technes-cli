@@ -34,12 +34,17 @@ func parseRef(s string) (ref, bool) {
 // part of a version.
 var desktopFiles = []string{".DS_Store", "Thumbs.db", "desktop.ini"}
 
-// digest computes a version digest. The problems are what the directory holds
-// that a version must not; when there are any, it has no digest. The files left
-// out are those a desktop added.
-func digest(dir string) (value string, problems, leftOut []string, err error) {
-	type line struct{ path, text string }
-	var lines []line
+// A File is one file of a version, with its path from the version's directory.
+type File struct {
+	Path string
+	Data []byte
+	Mode fs.FileMode
+}
+
+// Files reads the files that make up the version in a directory, in the order
+// its digest takes them. The problems are what the directory holds that a
+// version must not, and leftOut the files a desktop added.
+func Files(dir string) (files []File, problems, leftOut []string, err error) {
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -65,18 +70,36 @@ func digest(dir string) (value string, problems, leftOut []string, err error) {
 			if err != nil {
 				return err
 			}
-			lines = append(lines, line{rel, fmt.Sprintf("sha256:%x %s\n", sha256.Sum256(data), rel)})
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			files = append(files, File{rel, data, info.Mode()})
 		}
 		return nil
 	})
+	// Byte order of UTF-8 is code point order.
+	slices.SortFunc(files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
+	return files, problems, leftOut, err
+}
+
+// Digest is the version digest of the files that Files gives.
+func Digest(files []File) string {
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%s %s\n", f.Digest(), f.Path)
+	}
+	return fmt.Sprintf("sha256:%x", h.Sum(nil))
+}
+
+// Digest is the digest of the file's bytes.
+func (f File) Digest() string { return fmt.Sprintf("sha256:%x", sha256.Sum256(f.Data)) }
+
+// digest computes a version digest. When there are problems, it has none.
+func digest(dir string) (value string, problems, leftOut []string, err error) {
+	files, problems, leftOut, err := Files(dir)
 	if err != nil || len(problems) > 0 {
 		return "", problems, leftOut, err
 	}
-	// Byte order of UTF-8 is code point order.
-	slices.SortFunc(lines, func(a, b line) int { return strings.Compare(a.path, b.path) })
-	h := sha256.New()
-	for _, l := range lines {
-		h.Write([]byte(l.text))
-	}
-	return fmt.Sprintf("sha256:%x", h.Sum(nil)), nil, leftOut, nil
+	return Digest(files), nil, leftOut, nil
 }

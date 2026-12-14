@@ -22,7 +22,11 @@ func (c *checker) workspace() error {
 	if err != nil {
 		return err
 	}
+	c.person = person
 	if err := c.skills(); err != nil {
+		return err
+	}
+	if err := c.proposedVersion(); err != nil {
 		return err
 	}
 	byPath := map[string]*Version{}

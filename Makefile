@@ -1,6 +1,9 @@
-# Origin: nodelogicau/episodes-cli Makefile @ 93ae1917f4db (binary renamed; no version stamp or bundle yet)
-BINARY := technes
-DIST   := dist
+# Origin: nodelogicau/episodes-cli Makefile @ 93ae1917f4db (binary and module renamed; no bundle yet)
+BINARY  := technes
+MODULE  := github.com/nodelogicau/technes-cli
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X $(MODULE)/internal/cli.version=$(VERSION)
+DIST    := dist
 
 export CGO_ENABLED := 0
 
@@ -9,7 +12,7 @@ export CGO_ENABLED := 0
 all: build
 
 build:
-	go build -trimpath -o $(DIST)/$(BINARY) ./cmd/technes
+	go build -trimpath -ldflags '$(LDFLAGS)' -o $(DIST)/$(BINARY) ./cmd/technes
 
 test:
 	go test ./... -count=1
@@ -33,7 +36,7 @@ cross:
 		[ "$$os" = "windows" ] && ext=".exe"; \
 		out=$(DIST)/$(BINARY)_$${os}_$${arch}$$ext; \
 		echo "  $$out"; \
-		GOOS=$$os GOARCH=$$arch go build -trimpath -o $$out ./cmd/technes || exit 1; \
+		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$out ./cmd/technes || exit 1; \
 	done
 
 clean:

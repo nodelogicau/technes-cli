@@ -21,21 +21,29 @@ go install ./cmd/technes
 technes validate [path] [--json]
 ```
 
-The path is one skill's directory or a workspace, and is the current directory
-when left out. A directory with a `SKILL.md` is checked as a skill, on its own,
+The path is one skill's directory or a workspace. When it is left out, the
+validator checks the workspace given by `--workspace` or `TECHNES_WORKSPACE`, else
+the current directory if it is a skill or a workspace, else the nearest workspace
+above it. A directory with a `SKILL.md` is checked as a skill, on its own,
 even when it lies in a workspace: give the workspace's path to have its
 references resolved.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | No breach. There may be warnings. |
-| 1 | At least one breach. |
-| 2 | No verdict: bad arguments, a file that can't be read, a path that is neither a skill nor a workspace, or a workspace or a skill on its own that follows a version of the profile other than `technes/0.1`. The reason is on standard error. |
+| 4 | At least one breach. |
+| 1 | No verdict: a file that can't be read, a path that is neither a skill nor a workspace, or a workspace or a skill on its own that follows a version of the profile other than `technes/0.1`. The reason is on standard error. |
+| 2 | Bad arguments. |
+| 5 | No path was given, and there is no workspace. |
+
+These are the exit codes of the whole family. Before `validate` was one verb of
+several, a breach was 1 and no verdict was 2.
 
 ## The JSON report
 
-With `--json`, codes 0 and 1 come with one object on standard output. Code 2
-prints none.
+With `--json`, codes 0 and 4 come with one object on standard output. The others
+print none. Every code but 0 comes with
+`{"error": {"code": …, "message": …}}` on standard error.
 
 | Field | Meaning |
 |---|---|
@@ -101,7 +109,7 @@ without a guess.
 | **Retirement** | |
 | A retired version keeps its files and acts | As for versions and acts above. |
 | **Staleness** | |
-| Stale versions | Claims are outside the profile, and this resolves no reference to one. |
+| Stale versions | Claims are outside the profile, and the validator resolves no reference to one. `technes stale` does. |
 | Staleness isn't written down or acted on | No field is defined for it, and an act doesn't give its motive. |
 | **`technes.yaml` at the workspace root** | |
 | `person` names an individual, and doesn't change | It is opaque, and the files hold no history. |
@@ -161,7 +169,7 @@ The session this was written in also showed some things nobody asked for:
 
 None of it was opened further or used, and I don't know of a choice it
 influenced. The instructions do mention an `index.yaml` that isn't edited by
-hand, and exit codes of their own. The codes here were chosen without reference
-to them.
+hand, and exit codes of their own. The codes were chosen without reference to
+them, and were changed to the family's later.
 
-The only dependency is `gopkg.in/yaml.v3`, a general YAML parser.
+The validator's only dependency is `gopkg.in/yaml.v3`, a general YAML parser.

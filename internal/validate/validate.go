@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -65,6 +66,13 @@ type Version struct {
 	Supersedes  []string     `json:"supersedes"`
 	AdaptedFrom []string     `json:"adapted_from"`
 
+	// The rest is for the other packages, and is not in the report.
+	RestsOn   []string `json:"-"`
+	DrawnFrom []string `json:"-"`
+	Acts      []*Act   `json:"-"` // every act that names its path, in order
+	Latest    *Act     `json:"-"` // the act that gave its standing
+	Decision  *Act     `json:"-"` // the person's latest decision about it
+
 	dir    string // relative to the checked path, with slashes
 	name   string
 	number string
@@ -86,6 +94,10 @@ type checker struct {
 	root   string
 	now    time.Time
 	report *Report
+
+	person   string
+	known    *Index
+	proposed *Proposed
 }
 
 func (c *checker) add(level, file, section, format string, args ...any) {
@@ -100,7 +112,14 @@ func (c *checker) warn(file, section, format string, args ...any) {
 	c.add(Warning, file, section, format, args...)
 }
 
-func (c *checker) abs(rel string) string { return filepath.Join(c.root, filepath.FromSlash(rel)) }
+func (c *checker) abs(rel string) string {
+	if p := c.proposed; p != nil && p.Dir != "" {
+		if rest, ok := strings.CutPrefix(rel+"/", "skills/"+p.Skill+"/"); ok {
+			return filepath.Join(p.Dir, filepath.FromSlash(rest))
+		}
+	}
+	return filepath.Join(c.root, filepath.FromSlash(rel))
+}
 
 // Path checks the skill or workspace at path, taking now as the current time.
 // An error means that no verdict was reached.
@@ -113,7 +132,7 @@ func Path(path string, now time.Time) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &checker{root: root, now: now.UTC(), report: &Report{Path: path, Findings: []Finding{}, Versions: []*Version{}}}
+	c := newChecker(root, path, now)
 	c.report.Kind, err = kindOf(entries)
 	if err != nil {
 		return nil, err
@@ -129,9 +148,17 @@ func Path(path string, now time.Time) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.finish()
+	return c.report, nil
+}
+
+func newChecker(root, path string, now time.Time) *checker {
+	return &checker{root: root, now: now.UTC(), report: &Report{Path: path, Findings: []Finding{}, Versions: []*Version{}}}
+}
+
+func (c *checker) finish() {
 	slices.SortStableFunc(c.report.Findings, func(a, b Finding) int { return cmp.Compare(a.File, b.File) })
 	c.report.Valid = !slices.ContainsFunc(c.report.Findings, func(f Finding) bool { return f.Level == Breach })
-	return c.report, nil
 }
 
 // kindOf tells a skill from a workspace by its SKILL.md, and not by the keys of

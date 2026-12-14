@@ -18,33 +18,51 @@ var (
 	entryFields = []string{"id", "skill", "standing", "timestamp"}
 )
 
-// entry is an act as the index mirrors it.
-type entry struct{ skill, standing, timestamp string }
+// An Entry is an act as the index mirrors it.
+type Entry struct{ Skill, Standing, Timestamp string }
 
-// segment is what is known of one month in the index.
-type segment struct {
-	listed, written bool
-	count           int
-	entries         map[string]entry
+// A Segment is what is known of one month in the index. Its entries are nil
+// when there is no file, or none that can be read.
+type Segment struct {
+	Listed, Written bool
+	Count           int
+	Entries         map[string]Entry
+}
+
+// Index is what a rebuild of the index needs to know.
+type Index struct {
+	Acts     map[string]Entry    // every act, by id
+	Files    map[string][]string // the files of each month, acts or not
+	Segments map[string]*Segment // by month
+	newest   int
+}
+
+// Sealed says whether a month, such as 2026-12, is sealed.
+func (x *Index) Sealed(m string) bool {
+	t, err := time.Parse("2006-01", m)
+	return err == nil && x.newest-month(t) >= 2
+}
+
+// Seals says whether an act minted in one month seals another.
+func Seals(by, m string) bool {
+	t, err := time.Parse("2006-01", by)
+	return err == nil && (&Index{newest: month(t)}).Sealed(m)
 }
 
 // index compares the index with the acts. What disagrees with a sealed month is
 // a breach, and what a rebuild would put right is a warning.
-func (c *checker) index(acts []*act, files map[string][]string) error {
-	byID := map[string]entry{}
+func (c *checker) index(acts []*Act, files map[string][]string) error {
+	byID := map[string]Entry{}
 	newest := 0
 	for _, a := range acts {
-		if t, ok := minted(a.id); ok && len(a.problems) == 0 { // only an act seals a month
-			byID[a.id] = entry{a.skill, a.standing, a.timestamp}
+		if t, ok := minted(a.ID); ok && len(a.problems) == 0 { // only an act seals a month
+			byID[a.ID] = Entry{a.Skill, a.Standing, a.Timestamp}
 			newest = max(newest, month(t))
 		}
 	}
-	sealed := func(m string) bool {
-		t, err := time.Parse("2006-01", m)
-		return err == nil && newest-month(t) >= 2
-	}
-
-	segments := map[string]*segment{}
+	segments := map[string]*Segment{}
+	c.known = &Index{Acts: byID, Files: files, Segments: segments, newest: newest}
+	sealed := c.known.Sealed
 	root, written, err := c.indexRoot(segments)
 	if err != nil {
 		return err
@@ -95,22 +113,35 @@ func (c *checker) index(acts []*act, files map[string][]string) error {
 	return nil
 }
 
-// segment compares one month's segment with the month's directory.
-func (c *checker) segment(m string, s *segment, files []string, acts map[string]entry, sealed, rootWritten bool) {
-	file := "index/" + m + ".yaml"
-	var unlisted, gone []string
+// Compare gives the files of the month that the segment doesn't list, and the
+// ids it lists that have no file.
+func (s *Segment) Compare(files []string) (unlisted, gone []string) {
 	ids := map[string]bool{}
 	for _, f := range files {
 		id := strings.TrimSuffix(f, ".yaml")
 		ids[id] = true
-		if _, ok := s.entries[id]; !ok {
-			unlisted = append(unlisted, "acts/"+m+"/"+f)
+		if _, ok := s.Entries[id]; !ok {
+			unlisted = append(unlisted, f)
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(s.entries)) {
+	for _, id := range slices.Sorted(maps.Keys(s.Entries)) {
 		if !ids[id] {
 			gone = append(gone, id)
 		}
+	}
+	return unlisted, gone
+}
+
+// segment compares one month's segment with the month's directory.
+func (c *checker) segment(m string, s *Segment, files []string, acts map[string]Entry, sealed, rootWritten bool) {
+	file := "index/" + m + ".yaml"
+	unlisted, gone := s.Compare(files)
+	ids := map[string]bool{}
+	for _, f := range files {
+		ids[strings.TrimSuffix(f, ".yaml")] = true
+	}
+	for i, f := range unlisted {
+		unlisted[i] = "acts/" + m + "/" + f
 	}
 	names := ""
 	if len(unlisted) > 0 {
@@ -120,20 +151,20 @@ func (c *checker) segment(m string, s *segment, files []string, acts map[string]
 		names += "; ids it lists that have no file: " + strings.Join(gone, ", ")
 	}
 	switch {
-	case s.listed && s.count != len(files):
-		c.breach("index.yaml", secSharding, "%s holds %d files, and its count is %d%s", m, len(files), s.count, names)
-	case s.entries != nil && names != "":
+	case s.Listed && s.Count != len(files):
+		c.breach("index.yaml", secSharding, "%s holds %d files, and its count is %d%s", m, len(files), s.Count, names)
+	case s.Entries != nil && names != "":
 		c.breach(file, secSharding, "the segment and its month disagree%s", names)
 	}
-	for _, id := range slices.Sorted(maps.Keys(s.entries)) {
-		if a, ok := acts[id]; ok && ids[id] && a != s.entries[id] {
+	for _, id := range slices.Sorted(maps.Keys(s.Entries)) {
+		if a, ok := acts[id]; ok && ids[id] && a != s.Entries[id] {
 			c.breach(file, secIndex, "its entry for %s is not what the act says, and neither may change", id)
 		}
 	}
-	if !s.written {
+	if !s.Written {
 		c.warn("index.yaml", secIndex, "lists %s, which is not there; a rebuild would write it", file)
 	}
-	if !s.listed && rootWritten {
+	if !s.Listed && rootWritten {
 		c.warn("index.yaml", secIndex, "is out of date: it does not list %s", file)
 	}
 	if !sealed {
@@ -143,7 +174,7 @@ func (c *checker) segment(m string, s *segment, files []string, acts map[string]
 
 // indexRoot reads index.yaml: its entries, which are nil when it can't be read,
 // and the segments it lists. It also says whether there is such a file.
-func (c *checker) indexRoot(segments map[string]*segment) (map[string]entry, bool, error) {
+func (c *checker) indexRoot(segments map[string]*Segment) (map[string]Entry, bool, error) {
 	const file = "index.yaml"
 	written, err := exists(c.root, file)
 	if err != nil || !written {
@@ -174,7 +205,7 @@ func (c *checker) indexRoot(segments map[string]*segment) (map[string]entry, boo
 					number = -1 // no directory has this many files
 				}
 				paths = append(paths, p)
-				segments[match[1]] = &segment{listed: true, count: number}
+				segments[match[1]] = &Segment{Listed: true, Count: number}
 			}
 		}
 	}
@@ -185,7 +216,7 @@ func (c *checker) indexRoot(segments map[string]*segment) (map[string]entry, boo
 }
 
 // segments reads the files under index/.
-func (c *checker) segments(segments map[string]*segment) error {
+func (c *checker) segments(segments map[string]*Segment) error {
 	found, err := c.list("index")
 	if err != nil {
 		return err
@@ -206,13 +237,13 @@ func (c *checker) segments(segments map[string]*segment) error {
 		}
 		s := segments[match[1]]
 		if s == nil {
-			s = &segment{}
+			s = &Segment{}
 			segments[match[1]] = s
 		}
 		// With no entries read, only the count is compared.
-		s.written = true
+		s.Written = true
 		if ok {
-			s.entries = c.indexEntries(file, m)
+			s.Entries = c.indexEntries(file, m)
 		}
 	}
 	return nil
@@ -237,7 +268,7 @@ func (c *checker) indexFile(file string) (mapping, bool, error) {
 
 // indexEntries reads the entries of an index file; it gives nil when they can't
 // be read, which is not the same as there being none.
-func (c *checker) indexEntries(file string, m mapping) map[string]entry {
+func (c *checker) indexEntries(file string, m mapping) map[string]Entry {
 	if !m.has("entries") {
 		c.breach(file, secIndex, "entries is missing; write [] when there are none")
 		return nil
@@ -246,7 +277,7 @@ func (c *checker) indexEntries(file string, m mapping) map[string]entry {
 		c.breach(file, secIndex, "entries must be a list")
 		return nil
 	}
-	out := map[string]entry{}
+	out := map[string]Entry{}
 	var ids []string
 	for _, n := range deref(m.values["entries"]).Content {
 		if id, e, ok := readEntry(n); ok {
@@ -262,18 +293,18 @@ func (c *checker) indexEntries(file string, m mapping) map[string]entry {
 	return out
 }
 
-func readEntry(n *yaml.Node) (string, entry, bool) {
+func readEntry(n *yaml.Node) (string, Entry, bool) {
 	m, err := asMapping(n)
 	if err != nil || len(m.keys) != len(entryFields) {
-		return "", entry{}, false
+		return "", Entry{}, false
 	}
 	var values []string
 	for _, k := range entryFields {
 		v, problem := text(m.values[k])
 		if problem != "" {
-			return "", entry{}, false
+			return "", Entry{}, false
 		}
 		values = append(values, v)
 	}
-	return values[0], entry{values[1], values[2], values[3]}, true
+	return values[0], Entry{values[1], values[2], values[3]}, true
 }

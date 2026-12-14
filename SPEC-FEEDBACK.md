@@ -843,3 +843,87 @@ three.
 
 **Settled.** The example id is now from October, and the example index lists all
 three acts.
+
+## Raised by the writer and the readers
+
+The items above came from building the validator. These came from building the
+rest of the tool against the declared text, and none is settled. "Tool" says what
+this one does.
+
+### 42. Keeping a skill after its reason was withdrawn leaves no mark (ambiguous)
+
+**Text.** "**It is reported, never acted on.** Staleness does not change a
+version's standing." (Staleness)
+
+**Unclear.** A person told that a reason was withdrawn can decide to keep the
+skill as it is. They can write a second `standing` act, but nothing says that this
+answers the report, so every reader goes on reporting the version. Case: one
+reason of two is withdrawn as a mistake, and the practice still holds.
+
+**Tool.** Reports it each time, and `technes decide` with no version offers it
+again each time. `approved_after_withdrawal` says when the person's latest
+approval came after the withdrawal, but not whether they knew of it.
+
+**Could say.** "A reader MAY set apart a stale version whose latest decision is
+later than the withdrawal, and MUST still report it." A new version without the
+withdrawn reason is the other answer, and could be named as the usual one.
+
+### 43. An act that the person asked for looks like the harness's own idea (ambiguous)
+
+**Text.** "For a version it did not write it MUST NOT, unless the person asks it
+to." (Whose act it is)
+
+**Unclear.** Nothing in the act says that they asked. A validator can't report a
+breach of this rule, and a person who reads the history can't see which it was.
+
+**Tool.** `trial` and `retire` refuse such a version without `--on-request`, and
+the act has no trace of the flag. An undefined field would be a warning to the
+tool's own validator.
+
+**Could say.** That this isn't recorded, as it says for other rules no file can
+show. Or define a field for it.
+
+### 44. A slow clock can't see that a month is sealed (minor)
+
+**Text.** "A writer MUST NOT mint into a sealed month." and "Only an act seals a
+month". (Sharding)
+
+**Unclear.** A file whose id was minted two or more months after the current month
+is not an act. So by a clock that is two months slow, the acts that sealed its
+month aren't acts, and the month isn't sealed.
+
+**Tool.** Refuses to write when any file under `acts/` has an id, in its own
+month's directory, that would seal the current month if it were an act.
+
+**Could say.** "A writer MUST NOT write an act while a file under `acts/` has an id
+minted two or more months after the writer's own current month: one of the two
+clocks is wrong."
+
+### 45. A skill may be called `standing` (minor)
+
+**Text.** "`skill://standing/search-web/SKILL.md` avoids that." (Serving over MCP,
+informative)
+
+**Unclear.** A skill called `standing` has versions at
+`skill://standing/v1/standing/SKILL.md`. That is inside the path for the current
+version of a skill called `v1`, and the overlap is the one the text warns of.
+
+**Tool.** Serves the standing version of a skill called `standing`, and not its
+versions on trial.
+
+**Could say.** Use a first segment that no skill can be called, such as one with a
+capital letter.
+
+### 46. Whether a synthesis is a claim (minor)
+
+**Text.** "A skill's `rests_on` lists the ids of such claims." (particulars,
+informative)
+
+**Unclear.** In particulars a synthesis reconciles claims, has an id of its own
+that begins `syn_`, and can be retracted like a claim. The text doesn't say
+whether a skill can rest on one.
+
+**Tool.** Looks up ids that begin `clm_` only. A synthesis is reported as
+unresolved, so a skill that rests on a retracted one isn't reported as stale.
+
+**Could say.** "or of a synthesis, which can be withdrawn in the same way."

@@ -23,14 +23,25 @@ var (
 	sourceFields = []string{"author", "harness", "model"}
 )
 
-// act is one file under acts/. With a problem, it is not an act to the README.
-type act struct {
-	file                           string
-	id, skill, standing, timestamp string
-	policy, author, harness        string
-	ref                            *ref
-	problems                       []string
+// An Act is one file under acts/. With a problem, it is not an act to the README.
+type Act struct {
+	File                           string // relative to the workspace, with slashes
+	ID, Skill, Standing, Timestamp string
+	Policy, Author, Harness, Model string
+
+	// Decision says whether it is the person's decision.
+	Decision bool
+	// OtherFiles says that it is about other files than those at its path now.
+	OtherFiles bool
+	// Ignored says why it doesn't count towards a standing, if it doesn't.
+	Ignored string
+
+	ref      *ref
+	problems []string
 }
+
+// Digest is the version digest the act names.
+func (a *Act) Digest() string { return a.ref.digest }
 
 // minted gives the instant an id carries, when it is an act's id.
 func minted(id string) (time.Time, bool) {
@@ -52,11 +63,16 @@ func hidden(name string) bool { return strings.HasPrefix(name, ".") }
 
 // acts reads every file under acts/. It also gives the files of each directory
 // directly under it, for the index to be compared with.
-func (c *checker) acts() ([]*act, map[string][]string, error) {
-	var acts []*act
+func (c *checker) acts() ([]*Act, map[string][]string, error) {
+	var acts []*Act
 	files := map[string][]string{}
+	if p := c.proposed; p != nil && p.File != "" {
+		month := path.Base(path.Dir(p.File))
+		files[month] = append(files[month], path.Base(p.File))
+		acts = append(acts, c.act(p.File, p.Act))
+	}
 	if entries, err := c.list("acts"); err != nil || entries == nil {
-		return nil, files, err
+		return acts, files, err
 	}
 	err := filepath.WalkDir(c.abs("acts"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -93,8 +109,8 @@ func (c *checker) acts() ([]*act, map[string][]string, error) {
 	return acts, files, err
 }
 
-func (c *checker) act(file string, data []byte) *act {
-	a := &act{file: file}
+func (c *checker) act(file string, data []byte) *Act {
+	a := &Act{File: file}
 	in := func(section string) func(string, ...any) {
 		return func(format string, args ...any) {
 			problem := fmt.Sprintf(format, args...)
@@ -109,9 +125,9 @@ func (c *checker) act(file string, data []byte) *act {
 		return a
 	}
 
-	a.id = stringField(m, "id", true, bad)
-	if t, ok := minted(a.id); ok {
-		if want := path.Join("acts", shard(t), a.id+".yaml"); want != file {
+	a.ID = stringField(m, "id", true, bad)
+	if t, ok := minted(a.ID); ok {
+		if want := path.Join("acts", shard(t), a.ID+".yaml"); want != file {
 			in(secSharding)("is at %s, and its id puts it at %s", file, want)
 		}
 		if month(t)-month(c.now) >= 2 {
@@ -119,33 +135,33 @@ func (c *checker) act(file string, data []byte) *act {
 		} else if t.After(c.now) {
 			c.warn(file, secSharding, "its id was minted later than now, at %s", t.Format(time.RFC3339))
 		}
-	} else if a.id != "" {
-		in(secSharding)("id %q is not act_ followed by a lowercase UUID version 7", a.id)
+	} else if a.ID != "" {
+		in(secSharding)("id %q is not act_ followed by a lowercase UUID version 7", a.ID)
 	}
 
 	if t := stringField(m, "type", true, bad); t != "" && t != "act" {
 		bad("type must be act, not %q", t)
 	}
-	a.skill = stringField(m, "skill", true, bad)
-	if r, ok := parseRef(a.skill); ok {
+	a.Skill = stringField(m, "skill", true, bad)
+	if r, ok := parseRef(a.Skill); ok {
 		a.ref = &r
-	} else if a.skill != "" {
-		in(secReferences)("skill: %q is not a version reference, <name>/v<n>/<name>@sha256:<64 lowercase hexadecimal digits>", a.skill)
+	} else if a.Skill != "" {
+		in(secReferences)("skill: %q is not a version reference, <name>/v<n>/<name>@sha256:<64 lowercase hexadecimal digits>", a.Skill)
 	}
-	a.standing = stringField(m, "standing", true, bad)
-	if a.standing != "" && !slices.Contains(standings, a.standing) {
-		bad("standing must be drafted, trial, standing or retired, not %q", a.standing)
+	a.Standing = stringField(m, "standing", true, bad)
+	if a.Standing != "" && !slices.Contains(standings, a.Standing) {
+		bad("standing must be drafted, trial, standing or retired, not %q", a.Standing)
 	}
-	a.policy = stringField(m, "policy", false, bad)
+	a.Policy = stringField(m, "policy", false, bad)
 
 	if !m.has("source") {
 		bad("source is missing")
 	} else if source, err := asMapping(m.values["source"]); err != nil {
 		bad("source %v", err)
 	} else {
-		a.author = stringField(source, "author", false, bad)
-		a.harness = stringField(source, "harness", false, bad)
-		stringField(source, "model", false, bad)
+		a.Author = stringField(source, "author", false, bad)
+		a.Harness = stringField(source, "harness", false, bad)
+		a.Model = stringField(source, "model", false, bad)
 		if !source.has("author") && !source.has("harness") {
 			bad("source must have at least one of author and harness")
 		} else if source.has("model") && !source.has("harness") {
@@ -165,15 +181,15 @@ func (c *checker) act(file string, data []byte) *act {
 		}
 	}
 
-	a.timestamp = stringField(m, "timestamp", true, bad)
-	if a.timestamp != "" {
-		t, err := time.Parse(time.RFC3339, a.timestamp)
-		if err != nil || !seconds.MatchString(a.timestamp) {
-			bad("timestamp %q is not a time of the form 2026-12-08T09:14:37Z", a.timestamp)
+	a.Timestamp = stringField(m, "timestamp", true, bad)
+	if a.Timestamp != "" {
+		t, err := time.Parse(time.RFC3339, a.Timestamp)
+		if err != nil || !seconds.MatchString(a.Timestamp) {
+			bad("timestamp %q is not a time of the form 2026-12-08T09:14:37Z", a.Timestamp)
 		} else if t.After(c.now.Add(24 * time.Hour)) {
-			in(secSharding)("its timestamp is more than 24 hours later than now: %s", a.timestamp)
+			in(secSharding)("its timestamp is more than 24 hours later than now: %s", a.Timestamp)
 		} else if t.After(c.now) {
-			c.warn(file, secSharding, "its timestamp is later than now: %s", a.timestamp)
+			c.warn(file, secSharding, "its timestamp is later than now: %s", a.Timestamp)
 		}
 	}
 	if !inOrder(m.keys, actFields) {
@@ -183,53 +199,60 @@ func (c *checker) act(file string, data []byte) *act {
 }
 
 // isDecision says whether an act is the person's decision.
-func (a *act) isDecision(person string) bool {
-	return a.policy != "" || a.author == person && a.harness == ""
+func (a *Act) isDecision(person string) bool {
+	return a.Policy != "" || a.Author == person && a.Harness == ""
 }
 
 // standing works out each version's current standing, and reports the acts that
 // name no version here or that were not their author's to write.
-func (c *checker) standing(acts []*act, person string, byPath map[string]*Version) {
+func (c *checker) standing(acts []*Act, person string, byPath map[string]*Version) {
 	// All timestamps that count have one form, so text order is time order.
-	slices.SortStableFunc(acts, func(a, b *act) int {
-		return cmp.Or(cmp.Compare(a.timestamp, b.timestamp), cmp.Compare(a.id, b.id))
+	slices.SortStableFunc(acts, func(a, b *Act) int {
+		return cmp.Or(cmp.Compare(a.Timestamp, b.Timestamp), cmp.Compare(a.ID, b.ID))
 	})
-	decisions := map[*Version]*act{}
 	for _, a := range acts {
 		if a.ref == nil {
 			continue
 		}
+		a.Decision = len(a.problems) == 0 && a.isDecision(person)
 		v := byPath[a.ref.skillPath()]
 		reason := strings.Join(a.problems, "; ")
 		if problem := c.resolve(*a.ref, byPath); problem != "" {
-			c.breach(a.file, secReferences, "skill: %s", problem)
+			c.breach(a.File, secReferences, "skill: %s", problem)
 			if reason != "" {
 				reason += "; "
 			}
 			reason += problem
+			a.OtherFiles = true
 		}
+		a.Ignored = reason
 		if v == nil {
 			continue
 		}
+		if len(a.problems) == 0 {
+			v.Acts = append(v.Acts, a)
+		}
 		if reason == "" {
 			v.named = true
-			reason = c.mayAct(a, person, decisions[v])
+			reason = c.mayAct(a, person, v.Decision)
+			a.Ignored = reason
 		}
 		if reason != "" {
-			v.IgnoredActs = append(v.IgnoredActs, IgnoredAct{a.file, a.id, reason})
+			v.IgnoredActs = append(v.IgnoredActs, IgnoredAct{a.File, a.ID, reason})
 			continue
 		}
 		if a.isDecision(person) {
-			decisions[v] = a
+			v.Decision = a
 		}
-		v.Standing = &a.standing
+		v.Latest = a
+		v.Standing = &a.Standing
 	}
 }
 
 // mayAct applies the rules for whose act it is, given the latest decision
 // before this act, if there is one. An invalid act has no effect and can't be
 // removed, so it is a warning.
-func (c *checker) mayAct(a *act, person string, decision *act) string {
+func (c *checker) mayAct(a *Act, person string, decision *Act) string {
 	if person == "" {
 		return "the workspace names no person, so it can't be told whose act this is"
 	}
@@ -239,15 +262,15 @@ func (c *checker) mayAct(a *act, person string, decision *act) string {
 	var reason string
 	switch {
 	case decision != nil:
-		reason = fmt.Sprintf("it follows the person's decision %s (%s), and only another decision may change that", decision.id, decision.standing)
-		if a.standing == "standing" {
+		reason = fmt.Sprintf("it follows the person's decision %s (%s), and only another decision may change that", decision.ID, decision.Standing)
+		if a.Standing == "standing" {
 			reason += "; and only the person's decision can make a version standing"
 		}
-	case a.standing == "standing":
+	case a.Standing == "standing":
 		reason = "only the person's decision can make a version standing: an act by the person with no harness, or one that names a policy"
 	default:
 		return ""
 	}
-	c.warn(a.file, secWhose, "invalid act: %s", reason)
+	c.warn(a.File, secWhose, "invalid act: %s", reason)
 	return reason
 }

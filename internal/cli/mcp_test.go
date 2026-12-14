@@ -1,0 +1,275 @@
+package cli
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type entry struct {
+	URI         string         `json:"uri"`
+	Frontmatter map[string]any `json:"frontmatter"`
+	Resources   []struct {
+		URI    string `json:"uri"`
+		Digest string `json:"digest"`
+		Size   int    `json:"size"`
+	} `json:"resources"`
+}
+
+type skillsParams struct {
+	sdk.ParamsBase
+	URI string `json:"uri,omitempty"`
+}
+
+type skillsResult struct {
+	sdk.ResultBase
+	sdk.Cacheable
+	ResultType string  `json:"resultType"`
+	Skills     []entry `json:"skills"`
+	Skill      entry   `json:"skill"`
+}
+
+// connect runs technes mcp and gives a client of it.
+func (e *env) connect(args ...string) *sdk.ClientSession {
+	e.t.Helper()
+	fromClient, toServer := io.Pipe()
+	fromServer, toClient := io.Pipe()
+	var errs strings.Builder
+	env := e.env(toClient, &errs)
+	env.Stdin = fromClient
+	done := make(chan int, 1)
+	go func() {
+		done <- Execute(append([]string{"mcp", "--workspace", e.root}, args...), env)
+		_ = toClient.Close()
+	}()
+	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	for _, m := range []string{"skills/list", "skills/get"} {
+		if err := sdk.AddSendingCustomMethod[*skillsParams, *skillsResult](c, m); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	cs, err := c.Connect(context.Background(), &sdk.IOTransport{Reader: fromServer, Writer: toServer}, nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() {
+		_ = cs.Close()
+		_ = toServer.Close()
+		if code := <-done; code != 0 {
+			e.t.Errorf("technes mcp: exit %d: %s", code, errs.String())
+		}
+	})
+	return cs
+}
+
+func skills(t *testing.T, cs *sdk.ClientSession) []entry {
+	t.Helper()
+	r, err := sdk.CallCustomMethod[*skillsParams, *skillsResult](context.Background(), cs, "skills/list", &skillsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ResultType != "complete" || r.TTLMs != 0 || r.CacheScope != "private" {
+		t.Errorf("%+v", r)
+	}
+	return r.Skills
+}
+
+func uris(entries []entry) []string {
+	out := []string{}
+	for _, e := range entries {
+		out = append(out, e.URI)
+	}
+	return out
+}
+
+func resource(t *testing.T, cs *sdk.ClientSession, uri string) []byte {
+	t.Helper()
+	r, err := cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: uri})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Contents[0].Blob != nil {
+		return r.Contents[0].Blob
+	}
+	return []byte(r.Contents[0].Text)
+}
+
+func call(t *testing.T, cs *sdk.ClientSession, tool string, args map[string]any) (string, bool) {
+	t.Helper()
+	r, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: tool, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Content[0].(*sdk.TextContent).Text, r.IsError
+}
+
+// --- mcp-server ---
+
+func TestAHostListsSkills(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	dir := e.source("search-web", "Do it.", "scripts/a file é.py", "print()\n", "logo.png", "\x89PNG\xff", "empty", "")
+	md := "---\nname: search-web\ndescription: Does it.\nmetadata:\n  technes: \"technes/0.1\"\n  since: 2026-12-08\n---\n\nDo it.\n"
+	write(t, dir+"/SKILL.md", md)
+	e.inOK("draft", dir, "--rests-on", c1, "--no-episodes")
+	e.tick()
+	e.decide("standing\n", "search-web/v1")
+	e.draft("search-web", "Do it better.")
+	e.inOK("trial", "search-web/v2")
+	e.tick()
+	e.draft("only-drafted", "x")
+
+	cs := e.connect()
+	caps := cs.InitializeResult().Capabilities
+	if _, ok := caps.Extensions["io.modelcontextprotocol/skills"]; !ok || caps.Resources == nil || caps.Tools == nil {
+		t.Errorf("%+v", caps)
+	}
+	list := skills(t, cs)
+	if got := uris(list); !slices.Equal(got, []string{"skill://standing/search-web/SKILL.md"}) {
+		t.Fatalf("listed %v", got)
+	}
+	s := list[0]
+	if at(s.Frontmatter, "metadata", "since") != "2026-12-08" || s.Frontmatter["name"] != "search-web" {
+		t.Errorf("%v", s.Frontmatter)
+	}
+	// A host works the version digest out from the digests, and they are of the
+	// bytes it reads.
+	var lines []string
+	for _, r := range s.Resources {
+		data := resource(t, cs, r.URI)
+		sum := sha256.Sum256(data)
+		if r.Digest != "sha256:"+hex.EncodeToString(sum[:]) || r.Size != len(data) {
+			t.Errorf("%s: the entry isn't of the bytes served", r.URI)
+		}
+		p, err := url.PathUnescape(strings.TrimPrefix(r.URI, "skill://standing/search-web/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != read(t, e.path("skills/search-web/v1/search-web/"+p)) {
+			t.Errorf("%s isn't served byte for byte", p)
+		}
+		lines = append(lines, p+"\x00"+r.Digest+" "+p+"\n")
+	}
+	slices.Sort(lines)
+	h := sha256.New()
+	for _, l := range lines {
+		fmt.Fprint(h, l[strings.Index(l, "\x00")+1:])
+	}
+	if got := "search-web/v1/search-web@sha256:" + hex.EncodeToString(h.Sum(nil)); got != e.ref("search-web/v1") {
+		t.Errorf("digest %s", got)
+	}
+
+	trial := uris(skills(t, e.connect("--trial")))
+	if !slices.Equal(trial, []string{"skill://standing/search-web/SKILL.md", "skill://search-web/v2/search-web/SKILL.md"}) {
+		t.Errorf("with --trial: %v", trial)
+	}
+
+	got, err := sdk.CallCustomMethod[*skillsParams, *skillsResult](context.Background(), cs, "skills/get", &skillsParams{URI: s.URI})
+	if err != nil || !reflect.DeepEqual(got.Skill, s) {
+		t.Errorf("%v %+v", err, got)
+	}
+	for _, uri := range []string{"skill://search-web/v2/search-web/SKILL.md", "skill://standing/search-web/../../technes.yaml", "skill://standing/only-drafted/SKILL.md"} {
+		_, err := cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: uri})
+		var je *jsonrpc.Error
+		if !errors.As(err, &je) || je.Code != jsonrpc.CodeInvalidParams {
+			t.Errorf("%s: %v", uri, err)
+		}
+	}
+}
+
+func TestTheFilesChangedUnderTheServer(t *testing.T) {
+	e := approved(t, "a", c1)
+	cs := e.connect()
+	if len(skills(t, cs)) != 1 {
+		t.Fatal("it isn't served")
+	}
+	file := e.path("skills/a/v1/a/SKILL.md")
+	good := read(t, file)
+	// A file that a desktop adds is no part of the version, and isn't served.
+	write(t, e.path("skills/a/v1/a/.DS_Store"), "x")
+	if s := skills(t, cs); len(s) != 1 || len(s[0].Resources) != 2 {
+		t.Errorf("%+v", s)
+	}
+	write(t, file, good+"x")
+	if s := skills(t, cs); len(s) != 0 {
+		t.Errorf("%+v", s)
+	}
+	if _, err := cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: "skill://standing/a/SKILL.md"}); err == nil {
+		t.Error("the changed file was served")
+	}
+	write(t, file, good)
+	if len(skills(t, cs)) != 1 {
+		t.Error("it isn't served again")
+	}
+}
+
+func TestASessionStartsWithAStaleSkill(t *testing.T) {
+	e := approved(t, "a", c1)
+	e.draft("b", "Fine.", c2)
+	e.decide("standing\n", "b/v1")
+	e.retract(c1, "2026-12-14T10:00:00Z", "It has a cursor now.")
+	before := snapshot(t, e.root)
+	cs := e.connect()
+	text := cs.InitializeResult().Instructions
+	if !strings.HasPrefix(text, c1+" was withdrawn on 2026-12-14 10:00 UTC: It has a cursor now.\n") {
+		t.Errorf("it doesn't begin with the reason:\n%s", text)
+	}
+	inOrder(t, text, "The skill a/v1 rests on that claim", "Before you rely on this skill, tell the person, and open with the withdrawn reason",
+		"is the person's decision", "technes decide")
+	hasNot(t, text, "b/v1")
+
+	// It is served as it was approved, and says nothing of this.
+	if got := string(resource(t, cs, "skill://standing/a/SKILL.md")); got != read(t, e.path("skills/a/v1/a/SKILL.md")) {
+		t.Error(got)
+	}
+	same(t, before, snapshot(t, e.root))
+}
+
+func TestNothingIsStale(t *testing.T) {
+	e := approved(t, "a", c1, claim(98), claim(99))
+	text := e.connect().InitializeResult().Instructions
+	inOrder(t, text, "No reason of a skill served here was found withdrawn", "2 reasons couldn't be checked")
+}
+
+func TestTheToolsReadAndDontWrite(t *testing.T) {
+	e := approved(t, "a", c1)
+	cs := e.connect()
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tool := range tools.Tools {
+		names = append(names, tool.Name)
+		if !tool.Annotations.ReadOnlyHint {
+			t.Errorf("%s isn't marked as reading only", tool.Name)
+		}
+	}
+	if slices.Sort(names); !slices.Equal(names, []string{"show", "staleness"}) {
+		t.Errorf("tools %v", names)
+	}
+	has(t, cs.InitializeResult().Instructions, "running technes decide")
+
+	// A claim is retracted during the session.
+	e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+	if got, isErr := call(t, cs, "staleness", nil); isErr || got != e.inOK("stale", "--json") || !strings.Contains(got, "a/v1/a") {
+		t.Error(got)
+	}
+	if got, isErr := call(t, cs, "show", map[string]any{"skill": "a"}); isErr || got != e.inOK("show", "a", "--history", "--json") {
+		t.Error(got)
+	}
+	if got, isErr := call(t, cs, "show", map[string]any{"skill": "b"}); !isErr || !strings.HasPrefix(got, "not_found: ") {
+		t.Error(got)
+	}
+}
