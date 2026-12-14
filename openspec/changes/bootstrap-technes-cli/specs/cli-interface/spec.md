@@ -1,0 +1,44 @@
+## ADDED Requirements
+
+### Requirement: JSON on every verb
+Every verb except `decide` and `mcp` SHALL accept `--json`. On success it SHALL write one JSON object to standard output. On failure it SHALL write `{"error": {"code": <string>, "message": <string>}}` to standard error and nothing to standard output, except that a failed check SHALL still write its report.
+
+#### Scenario: A verb fails
+- **WHEN** `technes show no-such-skill --json` is run
+- **THEN** standard output is empty, and standard error holds one JSON object with `error.code` and `error.message`
+
+#### Scenario: A workspace isn't valid
+- **WHEN** `technes validate --json` finds a breach
+- **THEN** the report is on standard output and the exit code is 4
+
+### Requirement: Exit codes
+The CLI SHALL exit 0 on success, 1 on a runtime error or when validation can give no verdict, 2 on a usage error or a refused write, 3 when what was named isn't found, 4 when `validate` or `index --check` fails, and 5 when there is no workspace.
+
+#### Scenario: Staleness is found
+- **WHEN** `technes stale` finds a version whose reason was withdrawn
+- **THEN** it exits 0
+
+#### Scenario: No workspace
+- **WHEN** `technes list` is run outside any workspace, with no `--workspace` and no `TECHNES_WORKSPACE`
+- **THEN** it exits 5
+
+### Requirement: Finding the workspace
+The workspace SHALL be the one given by `--workspace`, then by `TECHNES_WORKSPACE`, then the nearest directory at or above the current one whose `technes.yaml` has a `workspace` key. A `technes.yaml` without that key SHALL be passed over. A verb other than `validate` SHALL refuse a workspace whose `format` is not `technes/0.1`, naming the version.
+
+#### Scenario: Run from inside a skill
+- **WHEN** `technes list` is run in `skills/search-web/v1/search-web/`
+- **THEN** the skill's own `technes.yaml` is passed over and the workspace above it is used
+
+### Requirement: Who a harness's act is by
+`draft`, `trial` and `retire` SHALL take `--author`, `--harness` and `--model`, falling back to `TECHNES_AUTHOR`, `TECHNES_HARNESS` and `TECHNES_MODEL`. They SHALL refuse to write without a harness, and SHALL name `decide` as the way for a person to act.
+
+#### Scenario: No harness is given
+- **WHEN** `technes retire search-web/v1` is run with an author and no harness
+- **THEN** it exits 2 and writes nothing, because an act without a harness could be taken for the person's own
+
+### Requirement: No git operations
+No verb SHALL run git or change `.git`.
+
+#### Scenario: A draft in a git repository
+- **WHEN** `technes draft` writes a version in a workspace that is a git repository
+- **THEN** the files are written and nothing is staged or committed
