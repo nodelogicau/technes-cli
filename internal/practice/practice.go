@@ -108,6 +108,8 @@ func (u *Unchecked) add(reasons []claims.Reason) {
 
 // A Listing is the result of list.
 type Listing struct {
+	// Person is whose practice the workspace records.
+	Person    string        `json:"person"`
 	Skills    []ListedSkill `json:"skills"`
 	Unchecked Unchecked     `json:"unchecked"`
 }
@@ -134,7 +136,7 @@ type ListedVersion struct {
 // List gives each skill's newest standing version and any newer, or all of
 // them. A skill with no standing version has every version listed.
 func (r *Reader) List(all bool) *Listing {
-	out := &Listing{Skills: []ListedSkill{}}
+	out := &Listing{Person: r.Person, Skills: []ListedSkill{}}
 	out.Unchecked.add(nil)
 	for _, name := range r.Names() {
 		s := ListedSkill{Name: name, Versions: []ListedVersion{}}

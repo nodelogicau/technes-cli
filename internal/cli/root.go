@@ -173,7 +173,7 @@ Every verb but decide and mcp takes --json, and no verb runs git. Exit codes:
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(
 		a.initCmd(), a.draftCmd(), a.standingCmd("trial"), a.standingCmd("retire"), a.decideCmd(),
-		a.listCmd(), a.showCmd(), a.staleCmd(), a.indexCmd(), a.validateCmd(), a.mcpCmd(),
+		a.listCmd(), a.showCmd(), a.staleCmd(), a.indexCmd(), a.validateCmd(), a.mcpCmd(), a.skillCmd(),
 		&cobra.Command{
 			Use: "version", Short: "Print the tool's version and the profile it implements", Args: cobra.NoArgs,
 			RunE: run(func([]string) error {
