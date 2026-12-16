@@ -1,4 +1,4 @@
-# Origin: nodelogicau/episodes-cli .github/workflows/ci.yml @ 93ae1917f4db (no skill or bundle jobs yet)
+# Origin: nodelogicau/episodes-cli .github/workflows/ci.yml @ 93ae1917f4db (no bundle job yet)
 name: CI
 
 on:
@@ -25,6 +25,11 @@ jobs:
           cache: true
       - run: go build ./...
       - run: go test ./... -count=1
+      - name: Installed skill matches the binary
+        if: runner.os != 'Windows'
+        run: |
+          go build -o "$RUNNER_TEMP/technes" ./cmd/technes
+          "$RUNNER_TEMP/technes" skill install --check
 
   lint:
     name: Lint

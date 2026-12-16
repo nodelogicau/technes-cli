@@ -35,9 +35,11 @@ act. The other verbs use the workspace given by `--workspace`, then by
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
 | `mcp [--trial]` | Serves the standing skills to an MCP client. |
+| `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
 | `version` | Prints the version. |
 
-Every verb but `decide` and `mcp` takes `--json`. No verb runs git: you commit
+Every verb but `decide` and `mcp` takes `--json`. `init` and `skill` need no
+workspace. No verb runs git: you commit
 what was written.
 
 | Exit code | Meaning |
@@ -120,6 +122,25 @@ The instructions are written when a session starts, and the tools answer as thin
 are when they are called. A client that doesn't know the extension still gets the
 instructions and the tools.
 
+### Teaching an agent
+
+```
+technes skill install            # .claude/skills/technes/SKILL.md in this project
+technes skill install --user     # for every project
+```
+
+The `technes` skill is the tool's own, not one of yours. It teaches an agent to
+offer a skill before drafting it, to give reasons it can point to, to ask you to
+run `technes decide` and never to run it, and to tell you first when a reason was
+withdrawn. Without `particulars` it cites the URL of wherever a rule is stated,
+and tells you that `stale` can't check it.
+
+`--harness` writes it for `copilot`, `agents`, `cursor` or `agents-md` instead,
+and `skill install --check` exits 4 when an installed copy is out of date. The
+skill ships in the binary, so it changes with the verbs. The MCP server doesn't
+serve it, since you never approved it, and it would push the withdrawn reasons
+down its instructions.
+
 ## Where it came from
 
 The validator was built in the technes repository, from the draft profile and the
@@ -136,6 +157,11 @@ The technes README decides what the profile requires, not this tool.
 `make test`, `make lint` and `make cross`. The tests use a copy of the declared
 README and specs in `internal/validate/testdata/profile`, which came from technes
 under CC0.
+
+After changing `skills/technes/SKILL.md`, run `go run ./cmd/technes skill install`
+so the copy under `.claude/skills` follows; CI checks it. The `skill` command and
+the `skills` package are copied from `episodes-cli`, which copied them from
+`intentions-cli`. This is the family's fourth copy, and a shared module is due.
 
 ## License
 
