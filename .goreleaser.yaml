@@ -1,0 +1,70 @@
+# Origin: nodelogicau/episodes-cli .goreleaser.yaml @ 45b4a06 (renamed; no
+# universal binary or Desktop bundle yet)
+version: 2
+
+project_name: technes
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: technes
+    main: ./cmd/technes
+    binary: technes
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/nodelogicau/technes-cli/internal/cli.version={{ .Version }}
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+# Homebrew cask (macOS and Linux), published to the same tap as particulars,
+# intentions and episodes.
+homebrew_casks:
+  - name: technes
+    repository:
+      owner: nodelogicau
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/nodelogicau/technes-cli
+    description: Keep Agent Skills with their reasons in a technes workspace
+    license: MIT
+    skip_upload: auto
+    commit_author:
+      name: technes-release
+      email: noreply@nodelogic.au
+    binaries:
+      - technes
+    # The binaries are not signed or notarised. The block is a Go template, so
+    # Homebrew's own {{staged_path}} placeholder is escaped to pass through.
+    custom_block: |
+      postflight_steps do
+        on_macos do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/technes"]
+        end
+      end

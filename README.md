@@ -11,10 +11,24 @@ It is a sibling of [`particulars`](https://github.com/nodelogicau/particulars-cl
 A skill says what to do. This tool keeps it with its reasons, tells you when one of
 them is withdrawn, and records who decided that this is how things are done.
 
+## Install
+
+On macOS or Linux, from the same tap as `particulars`, `intentions` and
+`episodes`:
+
+```sh
+brew install nodelogicau/tap/technes
+```
+
+Each [release](https://github.com/nodelogicau/technes-cli/releases) also has an
+archive for darwin, linux and windows on amd64 and arm64, with a
+`checksums.txt` of their SHA-256 sums. The binaries are not signed or
+notarised: if macOS refuses to run one, clear its quarantine flag with
+`xattr -d com.apple.quarantine technes`. From source, `go install ./cmd/technes`.
+
 ## Use
 
 ```
-go install ./cmd/technes
 technes init practice --person https://example.com/ada
 ```
 
@@ -162,6 +176,10 @@ After changing `skills/technes/SKILL.md`, run `go run ./cmd/technes skill instal
 so the copy under `.claude/skills` follows; CI checks it. The `skill` command and
 the `skills` package are copied from `episodes-cli`, which copied them from
 `intentions-cli`. This is the family's fourth copy, and a shared module is due.
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the
+archives with GoReleaser, publishes the release and updates the Homebrew cask.
+`goreleaser release --snapshot --clean --skip=publish` tries it locally.
 
 ## License
 
