@@ -923,7 +923,9 @@ informative)
 that begins `syn_`, and can be retracted like a claim. The text doesn't say
 whether a skill can rest on one.
 
-**Tool.** Looks up ids that begin `clm_` only. A synthesis is reported as
-unresolved, so a skill that rests on a retracted one isn't reported as stale.
+**Tool.** Looks up an id that begins `syn_` as it does a claim id, through
+`particulars show`, so a skill that rests on a retracted synthesis is reported as
+stale with the synthesis's reason. Until it did, a synthesis was reported as
+unresolved.
 
 **Could say.** "or of a synthesis, which can be withdrawn in the same way."

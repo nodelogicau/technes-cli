@@ -28,7 +28,7 @@ For each stale version the report SHALL give, in this order: the withdrawn claim
 - **THEN** the report says that the skill was approved after its reason had been withdrawn
 
 ### Requirement: Claims are looked up through particulars
-A reference in the form of a particulars claim id SHALL be looked up by running the `particulars` command, if there is one, in the workspace given by `--claims`, then `TECHNES_CLAIMS`, then the one it finds from the technes workspace. No other reference SHALL be passed to a command. The tool SHALL NOT read claim files itself, and SHALL work without `particulars`.
+A reference in the form of a particulars claim id or synthesis id SHALL be looked up by running the `particulars` command, if there is one, in the workspace given by `--claims`, then `TECHNES_CLAIMS`, then the one it finds from the technes workspace. No other reference SHALL be passed to a command. The tool SHALL NOT read claim files itself, and SHALL work without `particulars`.
 
 #### Scenario: particulars isn't installed
 - **WHEN** `technes stale` is run where there is no `particulars` command
@@ -37,6 +37,10 @@ A reference in the form of a particulars claim id SHALL be looked up by running 
 #### Scenario: particulars doesn't give the reason
 - **WHEN** the installed `particulars` says that a claim is retracted and not why
 - **THEN** the version is reported as stale, and the report says that the reason isn't available
+
+#### Scenario: The skill rests on a retracted synthesis
+- **WHEN** a version's `rests_on` names a synthesis id, and `particulars show` gives that synthesis as retracted with a reason
+- **THEN** the version is reported as stale with the synthesis first, its reason given, and `show` says who recorded the synthesis
 
 ### Requirement: What can't be checked isn't called withdrawn
 A reference that can't be resolved SHALL be reported as unresolved, and a record whose content is gone as unavailable. Neither SHALL make a version stale. A report that found nothing stale SHALL still say how many references it couldn't check.

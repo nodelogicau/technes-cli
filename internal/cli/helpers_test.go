@@ -27,6 +27,8 @@ var (
 
 func claim(n int) string { return fmt.Sprintf("clm_01a27400-0000-7000-8000-%012d", n) }
 
+func synthesis(n int) string { return fmt.Sprintf("syn_01a27400-0000-7000-8000-%012d", n) }
+
 // TestMain lets the test binary stand in for the particulars command, or be the
 // tool itself in a process of its own.
 func TestMain(m *testing.M) {
