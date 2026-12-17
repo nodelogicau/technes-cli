@@ -83,7 +83,10 @@ loopback. A technes-cli extension, not part of technes/0.1.
 			if err != nil {
 				return err
 			}
-			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Trial: trial, Version: version, Now: a.Now}
+			if _, _, err := claims.Parse(a.claimsDir()); err != nil {
+				return err
+			}
+			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Token: a.Getenv(claims.EnvToken), Trial: trial, Version: version, Now: a.Now}
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 			if httpAddr == "" {
@@ -163,8 +166,11 @@ func (h *apiHandler) run(flags, positional []string) (stdout, stderr []byte, exi
 	exit = Execute(args, Env{
 		Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errs, Now: h.a.Now,
 		Getenv: func(k string) string {
-			if k == claims.EnvClaims {
+			switch k {
+			case claims.EnvClaims:
 				return h.opts.Claims
+			case claims.EnvToken:
+				return h.opts.Token
 			}
 			return getenv(k)
 		},

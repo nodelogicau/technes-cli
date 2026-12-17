@@ -26,6 +26,8 @@ import (
 // version is set by the Makefile with -ldflags.
 var version = "dev"
 
+func init() { claims.Agent = "technes/" + version }
+
 // Env is what the tool runs in. Tests give their own.
 type Env struct {
 	Stdin          io.Reader
@@ -125,7 +127,7 @@ func (a *app) reader() (*practice.Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	return practice.Open(root, a.claimsDir(), a.Now())
+	return practice.Open(root, a.claimsDir(), a.Getenv(claims.EnvToken), a.Now())
 }
 
 func (a *app) claimsDir() string {
@@ -144,7 +146,7 @@ func (a *app) noJSON(verb string) error {
 }
 
 func (a *app) claimsFlag(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&a.claims, "claims", "", "the particulars workspace that holds the claims (default: $"+claims.EnvClaims+", else the one particulars finds from the technes workspace)")
+	cmd.Flags().StringVar(&a.claims, "claims", "", "the particulars workspace that holds the claims, or the URL of a particulars server with its REST views, sent the token in $"+claims.EnvToken+" (default: $"+claims.EnvClaims+", else the workspace particulars finds from the technes workspace)")
 }
 
 func (a *app) root() *cobra.Command {

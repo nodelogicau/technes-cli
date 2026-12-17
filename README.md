@@ -156,6 +156,20 @@ the one `particulars` finds from the technes workspace. That is found from the
 workspace, not from where you run technes, so a `.dkf` beside a `.technes` isn't
 the one used unless the workspace finds it too. `technes workspace` shows which.
 
+`--claims` and `TECHNES_CLAIMS` can also be the URL of a `particulars` server
+with its REST views on (`particulars serve --api --http …`). Each claim is then
+looked up with `GET <url>/api/v1/objects/{id}`, which has the same value as
+`particulars show`, and no command is run. Two rules apply:
+- **The token** is `$TECHNES_CLAIMS_TOKEN`, sent as `Authorization: Bearer`.
+  It's never taken from a flag value and never shown: `technes workspace` says
+  only whether one is set.
+- **Plain `http://` is only for loopback,** so a token is never sent in the
+  clear. Any other `http://` URL is a usage error. Redirects aren't followed.
+
+A 404 means the server has no such claim. If the token is refused, or the server
+gives no answer, every reason in that report is counted as unchecked, as for a
+missing `particulars`.
+
 It says what was withdrawn and why, which skill rests on it, and who approved the
 skill. It changes nothing, and what to do is your decision. A claim that can't be
 looked up is counted and never called withdrawn, so the tool works without
@@ -229,6 +243,17 @@ The conventions are those of the other memory CLIs:
 - every response has an `ETag`, and `If-None-Match` gets 304.
 
 `--api` works with or without `--mcp`.
+
+A hosted technes has no `particulars` workspace on its disk. It reaches the
+person's claims through their `particulars` server instead, for example:
+
+```
+TECHNES_CLAIMS=https://memory.example/particulars \
+TECHNES_CLAIMS_TOKEN=… technes serve --mcp --api --http :8080 --workspace /data/practice
+```
+
+The deployment issues that token, one that can read only that person's
+`particulars` views.
 
 ### Teaching an agent
 
