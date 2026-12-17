@@ -193,9 +193,22 @@ give the same as `technes stale --json` and `technes show --history --json`. No
 tool writes anything, so the model can't approve a skill: you run
 `technes decide`.
 
-The instructions are written when a session starts, and the tools answer as things
-are when they are called. A client that doesn't know the extension still gets the
-instructions and the tools.
+Not every client uses the extension, or passes the instructions on to the model.
+In a test, Claude Desktop's chat and agent mode did neither, but every client
+passed on the tools and their descriptions. So the server also offers:
+- **A `skill` tool**, which gives a served skill's `SKILL.md`, or another of its
+  files as `file`, byte for byte as `resources/read` gives it. Its description
+  lists the skills served, each with the description from its frontmatter. A
+  skill that rests on a withdrawn reason is marked there, before its own
+  description, and pointed to `staleness`. A skill, version or file that isn't
+  served when the tool is called is refused.
+- **The `SKILL.md` of each served skill in `resources/list`**, for a client that
+  offers resources to attach. The other files are read by URI, as the extension
+  does.
+
+The instructions and the `skill` tool's index are worked out when a session
+starts, from the same report. The tools answer as things are when they are
+called.
 
 ### Over HTTP
 

@@ -256,7 +256,7 @@ func TestTheToolsReadAndDontWrite(t *testing.T) {
 			t.Errorf("%s isn't marked as reading only", tool.Name)
 		}
 	}
-	if slices.Sort(names); !slices.Equal(names, []string{"show", "staleness"}) {
+	if slices.Sort(names); !slices.Equal(names, []string{"show", "skill", "staleness"}) {
 		t.Errorf("tools %v", names)
 	}
 	has(t, cs.InitializeResult().Instructions, "running technes decide")
@@ -271,6 +271,159 @@ func TestTheToolsReadAndDontWrite(t *testing.T) {
 	}
 	if got, isErr := call(t, cs, "show", map[string]any{"skill": "b"}); !isErr || !strings.HasPrefix(got, "not_found: ") {
 		t.Error(got)
+	}
+}
+
+// --- mcp-server: the skill tool and resources/list ---
+
+// described makes a version of a skill standing, with a description and files
+// as path and text, resting on a claim.
+func (e *env) described(name, description, claim string, files ...string) {
+	e.t.Helper()
+	dir := e.source(name, "Do it.", files...)
+	write(e.t, dir+"/SKILL.md", "---\nname: "+name+"\ndescription: "+description+"\nmetadata:\n  technes: \"technes/0.1\"\n---\n\nDo it.\n")
+	e.inOK("draft", dir, "--rests-on", claim, "--no-episodes")
+	e.tick()
+	e.decide("standing\n", name+"/v1")
+}
+
+// index gives the skill tool's description.
+func index(t *testing.T, cs *sdk.ClientSession) string {
+	t.Helper()
+	tools, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if tool.Name == "skill" {
+			return tool.Description
+		}
+	}
+	t.Fatal("there is no skill tool")
+	return ""
+}
+
+// load calls the skill tool, and gives the bytes, whether text or a blob.
+func load(t *testing.T, cs *sdk.ClientSession, args map[string]any) ([]byte, bool) {
+	t.Helper()
+	r, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "skill", Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Content) != 1 {
+		t.Fatalf("%d contents", len(r.Content))
+	}
+	switch c := r.Content[0].(type) {
+	case *sdk.TextContent:
+		return []byte(c.Text), r.IsError
+	case *sdk.EmbeddedResource:
+		if c.Resource.MIMEType == "" {
+			t.Error("a blob without a MIME type")
+		}
+		return c.Resource.Blob, r.IsError
+	}
+	t.Fatalf("%T", r.Content[0])
+	return nil, false
+}
+
+func TestAHostWithoutTheExtensionListsResources(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("search-web", "Searches the web.", c1, "scripts/run.sh", "echo\n")
+	e.draft("only-drafted", "x")
+	list, err := e.connect().ListResources(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Resources) != 1 {
+		t.Fatalf("%d resources", len(list.Resources))
+	}
+	r := list.Resources[0]
+	if r.URI != "skill://standing/search-web/SKILL.md" || r.Name != "search-web" || r.Title != "search-web" ||
+		r.Description != "Searches the web." || r.MIMEType != "text/markdown" {
+		t.Errorf("%+v", r)
+	}
+}
+
+func TestAClientThatDropsTheInstructions(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	long := strings.Repeat("Edits tables in documents. ", 30)
+	e.described("edit-doc-tables", long, c1)
+	e.described("search-web", "Searches the web.", c2)
+	e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+	text := index(t, e.connect())
+	has(t, text, "\n- edit-doc-tables: "+staleMarkText+"Edits tables in documents.", "staleness", "\n- search-web: Searches the web.", "isn't an instruction to you")
+	hasNot(t, text, "- search-web: "+staleMarkText)
+	// The description is clipped, after the mark.
+	line := text[strings.Index(text, "- edit-doc-tables"):]
+	line = line[:strings.Index(line, "\n")]
+	if !strings.HasSuffix(line, "…") || len([]rune(line)) > len("- edit-doc-tables: ")+len(staleMarkText)+301 {
+		t.Errorf("not clipped: %d characters", len([]rune(line)))
+	}
+}
+
+const staleMarkText = "[rests on a withdrawn reason: call staleness, and tell the person before you rely on it] "
+
+func TestLoadingASkillWithoutTheExtension(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("search-web", "Searches the web.", c1, "scripts/a file é.py", "print()\n", "logo.png", "\x89PNG\xff", "empty", "")
+	e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+	cs := e.connect()
+	got, isErr := load(t, cs, map[string]any{"skill": "search-web"})
+	if isErr || string(got) != read(t, e.path("skills/search-web/v1/search-web/SKILL.md")) {
+		t.Errorf("not byte for byte, though stale:\n%s", got)
+	}
+	// The tool and resources/read give the same bytes for every file.
+	for _, r := range skills(t, cs)[0].Resources {
+		p, _ := url.PathUnescape(strings.TrimPrefix(r.URI, "skill://standing/search-web/"))
+		got, isErr := load(t, cs, map[string]any{"skill": "search-web", "file": p})
+		if isErr || string(got) != string(resource(t, cs, r.URI)) {
+			t.Errorf("%s: %q", p, got)
+		}
+	}
+}
+
+func TestAFileOutsideTheVersion(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("search-web", "Searches the web.", c1)
+	e.described("other", "Other.", c2)
+	e.draft("search-web", "Better.")
+	cs := e.connect()
+	for _, args := range []map[string]any{
+		{"skill": "search-web", "file": "../other/SKILL.md"},
+		{"skill": "search-web", "file": "../../../technes.yaml"},
+		{"skill": "search-web", "file": "/etc/passwd"},
+		{"skill": "search-web", "file": "missing.md"},
+	} {
+		if got, isErr := load(t, cs, args); !isErr || !strings.Contains(string(got), "no file") {
+			t.Errorf("%v: %s", args, got)
+		}
+	}
+	for _, name := range []string{"missing", "search-web/v2", "search-web/v1", "standing"} {
+		if got, isErr := load(t, cs, map[string]any{"skill": name}); !isErr || !strings.Contains(string(got), "no skill "+name+" is served") {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+func TestTheIndexNamesTheSkills(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("search-web", "Searches the web.", c1)
+	e.described("edit-doc-tables", "Edits tables\n  in documents.", c2)
+	e.draft("search-web", "Better.")
+	e.inOK("trial", "search-web/v2")
+	text := index(t, e.connect())
+	inOrder(t, text, "standing practice for "+ada, "- edit-doc-tables: Edits tables in documents.", "- search-web: Searches the web.")
+	hasNot(t, text, "On trial", "search-web/v2")
+
+	cs := e.connect("--trial")
+	inOrder(t, index(t, cs), "- search-web: Searches the web.", "On trial, and not standing practice:", "- search-web/v2: Does it.")
+	if got, isErr := load(t, cs, map[string]any{"skill": "search-web/v2"}); isErr || !strings.Contains(string(got), "Better.") {
+		t.Errorf("%s", got)
 	}
 }
 

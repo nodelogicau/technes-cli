@@ -63,6 +63,10 @@ type getSkillResult struct {
 // served is one version as it is served: its entry, and the bytes the entry's
 // digests cover.
 type served struct {
+	name  string // as the skill tool takes it: the skill's name, or name/vN on trial
+	skill string // the version's path
+	trial bool
+	base  string // the URI's path, before a file
 	entry skillEntry
 	files map[string][]byte // by URI
 }
@@ -73,6 +77,11 @@ func (s *Server) skills() ([]*served, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.skillsIn(w)
+}
+
+// skillsIn gives what is served from a workspace as it was read.
+func (s *Server) skillsIn(w *validate.Workspace) ([]*served, error) {
 	var out []*served
 	for _, v := range s.versions(w) {
 		sk, err := serve(w, v)
@@ -96,13 +105,13 @@ func serve(w *validate.Workspace, v *validate.Version) (*served, error) {
 	if len(problems) > 0 || v.Digest == nil || validate.Digest(files) != *v.Digest {
 		return nil, errNotServed
 	}
-	base := "standing/" + v.Name()
+	sk := &served{name: v.Name(), skill: v.Skill, base: "standing/" + v.Name(), files: map[string][]byte{}}
 	if v.Is("trial") {
-		base = v.Skill
+		sk.name, sk.trial, sk.base = v.Short(), true, v.Skill
 	}
-	sk := &served{files: map[string][]byte{}, entry: skillEntry{URI: uri(base, "SKILL.md")}}
+	sk.entry.URI = uri(sk.base, "SKILL.md")
 	for _, f := range files {
-		u := uri(base, f.Path)
+		u := uri(sk.base, f.Path)
 		sk.files[u] = f.Data
 		sk.entry.Resources = append(sk.entry.Resources, skillResource{u, f.Digest(), len(f.Data)})
 		if f.Path == "SKILL.md" {
@@ -161,9 +170,14 @@ func (s *Server) registerSkills() error {
 	}); err != nil {
 		return err
 	}
-	// A middleware answers for the files, so they stay out of resources/list.
+	// A middleware answers for the files as they are at each request.
+	// resources/list has only each SKILL.md, for a client without the
+	// extension to offer; the extension carries the other files with digests.
 	s.srv.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+			if _, ok := req.(*sdk.ListResourcesRequest); ok && method == "resources/list" {
+				return s.list()
+			}
 			r, ok := req.(*sdk.ReadResourceRequest)
 			if method != "resources/read" || !ok || r.Params == nil || !strings.HasPrefix(r.Params.URI, skillScheme) {
 				return next(ctx, method, req)
@@ -172,6 +186,55 @@ func (s *Server) registerSkills() error {
 		}
 	})
 	return nil
+}
+
+// list gives the SKILL.md of each version served now.
+func (s *Server) list() (sdk.Result, error) {
+	skills, err := s.skills()
+	if err != nil {
+		return nil, err
+	}
+	res := &sdk.ListResourcesResult{Resources: []*sdk.Resource{}}
+	for _, sk := range skills {
+		title, _ := sk.entry.Frontmatter["name"].(string)
+		res.Resources = append(res.Resources, &sdk.Resource{
+			URI: sk.entry.URI, Name: sk.name, Title: title, Description: describe(sk.entry.Frontmatter),
+			MIMEType: "text/markdown", Size: int64(len(sk.files[sk.entry.URI])),
+		})
+	}
+	return res, nil
+}
+
+// load answers the skill tool: the bytes resources/read gives for the file, with
+// nothing added.
+func (s *Server) load(in skillInput) *sdk.CallToolResult {
+	refuse := func(format string, args ...any) *sdk.CallToolResult {
+		return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: fmt.Sprintf(format, args...)}}}
+	}
+	skills, err := s.skills()
+	if err != nil {
+		return refuse("runtime: %v", err)
+	}
+	file := in.File
+	if file == "" {
+		file = "SKILL.md"
+	}
+	for _, sk := range skills {
+		if sk.name != in.Skill {
+			continue
+		}
+		u := uri(sk.base, file)
+		data, ok := sk.files[u]
+		if !ok {
+			return refuse("not_found: %s has no file %s that is served", in.Skill, file)
+		}
+		if utf8.Valid(data) {
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(data)}}}
+		}
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.EmbeddedResource{
+			Resource: &sdk.ResourceContents{URI: u, MIMEType: mimeType(u, data), Blob: data}}}}
+	}
+	return refuse("not_found: no skill %s is served; this tool's description lists those that are", in.Skill)
 }
 
 func (s *Server) read(uri string) (sdk.Result, error) {

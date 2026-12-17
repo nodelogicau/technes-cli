@@ -35,8 +35,10 @@ The newest standing version of each skill is served through the MCP Skills
 extension, at skill://standing/<name>/SKILL.md, byte for byte as it was approved.
 The server's instructions open with any skill that rests on a withdrawn claim,
 worked out when each session starts. The staleness and show tools give the JSON
-of technes stale and technes show --history, worked out when they are called. No
-tool approves a skill: that is technes decide.
+of technes stale and technes show --history, worked out when they are called.
+For a client without the extension, the skill tool gives a served skill's files,
+and its description lists the skills, the stale ones marked; resources/list has
+each served SKILL.md. No tool approves a skill: that is technes decide.
 
 HTTP: --http ADDR (host:port; ":8080" means every interface) serves MCP at /mcp.
 Each request must carry "Authorization: Bearer <token>", the token read from
