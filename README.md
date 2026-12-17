@@ -55,10 +55,30 @@ technes init practice --person https://example.com/ada
 A workspace is for one person, and `--person` can't be changed once there is an
 act. The other verbs use the workspace given by `--workspace`, then by
 `TECHNES_WORKSPACE`, then the nearest one at or above the current directory.
+`technes workspace` says which one that is, how it was found, and where its
+claims are looked up.
+
+A workspace kept in a repository's subdirectory, or elsewhere, can be found from
+the repository with a `.technes` pointer, as `particulars`, `intentions` and
+`episodes` do:
+
+```
+technes init practice --person https://example.com/ada --pointer   # makes ./.technes
+technes workspace pointer practice                                  # for one that exists
+```
+
+A pointer's first line that isn't blank or a `#` comment is the workspace's
+path, relative to the pointer's directory or absolute. In each directory a
+workspace's `technes.yaml` comes before a pointer, and a pointer is followed one
+hop. The path is written relative when the workspace is at or below the pointer,
+so it can be committed, and absolute otherwise, when it works only on that
+machine. A pointer isn't written inside a workspace, where it could change a skill
+version's digest, and one naming another workspace is replaced only with
+`--force`.
 
 | Verb | What it does |
 |---|---|
-| `init [dir] --person <ref>` | Makes a workspace. |
+| `init [dir] --person <ref> [--pointer]` | Makes a workspace, and with `--pointer` a `.technes` here naming it. |
 | `draft <dir>` | Copies a skill in as the next version of its name, with its reasons. |
 | `trial <name>/v<n>` | Puts a version that this harness drafted on trial. |
 | `retire <name>/v<n>` | Sets one aside. Its files and acts are kept. |
@@ -68,11 +88,13 @@ act. The other verbs use the workspace given by `--workspace`, then by
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `mcp [--trial]` | Serves the standing skills to an MCP client. |
+| `serve --mcp [--trial]` | Serves the standing skills to an MCP client. |
+| `workspace` | Says which workspace is used, how it was found, and where its claims are. |
+| `workspace pointer [dir] [--at D] [--force]` | Writes a `.technes` pointer to a workspace. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
 | `version` | Prints the version. |
 
-Every verb but `decide` and `mcp` takes `--json`. `init` and `skill` need no
+Every verb but `decide` and `serve` takes `--json`. `init` and `skill` need no
 workspace. No verb runs git: you commit
 what was written.
 
@@ -130,7 +152,9 @@ would review code.
 `stale` looks each claim up with the
 [`particulars`](https://github.com/nodelogicau/particulars-cli) command. The
 claims are in the workspace given by `--claims`, then by `TECHNES_CLAIMS`, then
-the one `particulars` finds from the technes workspace.
+the one `particulars` finds from the technes workspace. That is found from the
+workspace, not from where you run technes, so a `.dkf` beside a `.technes` isn't
+the one used unless the workspace finds it too. `technes workspace` shows which.
 
 It says what was withdrawn and why, which skill rests on it, and who approved the
 skill. It changes nothing, and what to do is your decision. A claim that can't be
@@ -141,8 +165,11 @@ not why or when. That needs a later one, with the `show` verb.
 ### In Claude Code
 
 ```
-claude mcp add technes -- technes mcp --workspace /path/to/practice --claims /path/to/claims
+claude mcp add technes -- technes serve --mcp --workspace /path/to/practice --claims /path/to/claims
 ```
+
+Up to v0.1.1 this was `technes mcp`. Since v0.2.0 it is `technes serve --mcp`, as
+in `particulars`, `intentions` and `episodes`, and `technes mcp` is an unknown verb.
 
 The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte

@@ -47,7 +47,7 @@ func TestAWorkspaceIsntValid(t *testing.T) {
 func TestNoWorkspace(t *testing.T) {
 	e := newEnv(t)
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{{"list"}, {"list", "--workspace", "."}, {"index"}, {"stale"}, {"mcp"}, {"validate"}} {
+	for _, args := range [][]string{{"list"}, {"list", "--workspace", "."}, {"index"}, {"stale"}, {"serve", "--mcp"}, {"validate"}} {
 		if r := e.run(args...); r.exit != 5 {
 			t.Errorf("%v: %+v", args, r)
 		}
@@ -77,7 +77,7 @@ func TestAnotherVersionOfTheProfile(t *testing.T) {
 	e := newEnv(t)
 	e.init()
 	write(t, e.path("technes.yaml"), strings.Replace(read(t, e.path("technes.yaml")), "technes/0.1", "technes/0.2", 1))
-	for _, args := range [][]string{{"list"}, {"show", "a"}, {"stale"}, {"index"}, {"draft", "x", "--no-claims", "--no-episodes"}, {"mcp"}} {
+	for _, args := range [][]string{{"list"}, {"show", "a"}, {"stale"}, {"index"}, {"draft", "x", "--no-claims", "--no-episodes"}, {"serve", "--mcp"}} {
 		if r := e.in(args...); r.exit != 1 || !strings.Contains(r.err, "technes/0.2") {
 			t.Errorf("%v: %+v", args, r)
 		}

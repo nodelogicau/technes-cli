@@ -27,6 +27,8 @@ type Initialised struct {
 	Created []string `json:"created"`
 	// AddAttributes is the line to add to a .gitattributes that was there.
 	AddAttributes string `json:"add_to_gitattributes,omitempty"`
+	// Pointer is the .technes written beside, with init --pointer.
+	Pointer *Pointer `json:"pointer,omitempty"`
 }
 
 // Init makes a workspace for one person.

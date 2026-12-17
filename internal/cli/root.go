@@ -169,11 +169,11 @@ Every verb but decide and mcp takes --json, and no verb runs git. Exit codes:
 		RunE:          func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	root.PersistentFlags().BoolVar(&a.json, "json", false, "write one JSON object to standard output, and errors as JSON to standard error")
-	root.PersistentFlags().StringVar(&a.workspace, "workspace", "", "the technes workspace (default: $"+store.EnvWorkspace+", else the nearest at or above the current directory)")
+	root.PersistentFlags().StringVar(&a.workspace, "workspace", "", "the technes workspace, or a directory with a .technes pointer to it (default: $"+store.EnvWorkspace+", else the nearest workspace or pointer at or above the current directory)")
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.AddCommand(
 		a.initCmd(), a.draftCmd(), a.standingCmd("trial"), a.standingCmd("retire"), a.decideCmd(),
-		a.listCmd(), a.showCmd(), a.staleCmd(), a.indexCmd(), a.validateCmd(), a.mcpCmd(), a.skillCmd(),
+		a.listCmd(), a.showCmd(), a.staleCmd(), a.indexCmd(), a.validateCmd(), a.serveCmd(), a.workspaceCmd(), a.skillCmd(),
 		&cobra.Command{
 			Use: "version", Short: "Print the tool's version and the profile it implements", Args: cobra.NoArgs,
 			RunE: run(func([]string) error {

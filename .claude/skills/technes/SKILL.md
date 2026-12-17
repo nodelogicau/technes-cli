@@ -4,9 +4,9 @@ description: Keep a person's skills with their reasons in a technes workspace, u
 license: MIT
 compatibility: Requires the `technes` binary on PATH and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
 metadata:
-  version: "5b1f243-dirty"
+  version: "dev"
 ---
-<!-- installed by technes 5b1f243-dirty; regenerate with: technes skill install -->
+<!-- installed by technes dev; regenerate with: technes skill install -->
 
 A skill in a technes workspace is the person's practice: a way of doing
 something that recurs. Each version names the reasons it rests on, and the
@@ -145,7 +145,7 @@ couldn't be checked.
 
 ## On the command line
 
-Every verb but `decide` and `mcp` takes `--json`: pass it, and parse the result.
+Every verb but `decide` and `serve` takes `--json`: pass it, and parse the result.
 
 | Verb | What it does |
 |---|---|
@@ -157,10 +157,12 @@ Every verb but `decide` and `mcp` takes `--json`: pass it, and parse the result.
 | `technes retire <name>/v<n>` | set your own draft aside |
 | `technes decide [<name>/v<n>]` | the person's decision, at a terminal; never yours |
 | `technes validate` | check the workspace |
+| `technes workspace` | which workspace and which claims are used, and how found |
 
 The workspace is `--workspace`, else `TECHNES_WORKSPACE`, else the nearest
-`technes.yaml` above. Claims are looked up in `--claims`, else
-`TECHNES_CLAIMS`, else the workspace `particulars` finds.
+`technes.yaml` or `.technes` pointer above. Claims are looked up in `--claims`,
+else `TECHNES_CLAIMS`, else the workspace `particulars` finds from the technes
+workspace. When unsure which is used, run `technes workspace --json`.
 
 Exit codes: `0` success, also when `stale` finds something; `1` runtime error;
 `2` usage error or a refused write; `3` not found; `4` check failed; `5` no
