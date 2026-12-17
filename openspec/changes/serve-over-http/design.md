@@ -58,18 +58,28 @@ and one lookup per distinct claim, the same as starting `technes serve` today.
 through middleware. The SDK has no hook to change instructions after
 `NewServer`. A server per session is the supported shape.
 
-### 3. REST views call the reader, not the tools
+### 3. REST views run the verbs in-process
 
 episodes' `api.Handler` calls MCP tools through a `Caller`. technes's two
-tools cover only `stale` and `show`, so the REST handler calls
-`practice.Reader` and the same JSON encoders the verbs use. Each view's body
-then equals the verb's `--json` output by construction.
+tools cover only `stale` and `show`. So the REST handler runs the verb itself:
+`Execute` with `--json`, `--workspace` the served root, and positionals after
+`--`. It gets a fresh `app`, an empty stdin, no terminal, and `TECHNES_CLAIMS`
+set to the claims the server was given (since `validate` takes no
+`--claims`).
+
+Each view's body then equals the verb's `--json` output by construction. It
+is compacted, so the key order is kept. Exit 0, and `validate`'s exit 4 with a
+report, are 200. Any other exit is the error the verb wrote to standard error,
+mapped by its code.
+
+*Alternative:* calling `practice.Reader` and the verbs' encoders directly. That
+gives a second path to each value, which could drift.
 
 The routes:
 
 | Route | Query | Same value as |
 |---|---|---|
-| `/api/v1/skills` | — | `list --json` |
+| `/api/v1/skills` | `all` | `list [--all] --json` |
 | `/api/v1/skills/{name}` | — | `show <name> --history --json` |
 | `/api/v1/skills/{name}/v{n}` | — | `show <name>/v<n> --history --json` |
 | `/api/v1/stale` | `all` | `stale [--all] --json` |

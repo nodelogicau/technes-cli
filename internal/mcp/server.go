@@ -79,6 +79,9 @@ type showInput struct {
 	Skill string `json:"skill" jsonschema:"a skill's name, or one version of it as <name>/v<n>"`
 }
 
+// SDK is the server to hand a transport, as an HTTP handler does.
+func (s *Server) SDK() *sdk.Server { return s.srv }
+
 // Run serves until the client goes or the context ends.
 func (s *Server) Run(ctx context.Context, t sdk.Transport) error { return s.srv.Run(ctx, t) }
 

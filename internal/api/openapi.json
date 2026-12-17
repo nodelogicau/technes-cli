@@ -1,0 +1,85 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "technes read-only views",
+    "version": "dev",
+    "description": "The JSON of technes' reading verbs, as GET resources. Each body has the same value as the named verb's --json output. A technes-cli extension, not part of technes/0.1."
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": { "type": "http", "scheme": "bearer" }
+    },
+    "parameters": {
+      "all": { "name": "all", "in": "query", "required": false, "schema": { "type": "boolean" } },
+      "name": { "name": "name", "in": "path", "required": true, "schema": { "type": "string" }, "description": "A skill's name" },
+      "version": { "name": "version", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^v[1-9][0-9]*$" }, "description": "A version, as v<n>" }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      },
+      "Verb": { "type": "object", "description": "The named verb's --json output" }
+    },
+    "responses": {
+      "ok": { "description": "The verb's JSON", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Verb" } } } },
+      "error": { "description": "An error, with the CLI's code", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+    }
+  },
+  "security": [{ "bearer": [] }],
+  "paths": {
+    "/api/v1/skills": {
+      "get": {
+        "summary": "technes list --json; all=true is --all",
+        "parameters": [{ "$ref": "#/components/parameters/all" }],
+        "responses": { "200": { "$ref": "#/components/responses/ok" }, "400": { "$ref": "#/components/responses/error" } }
+      }
+    },
+    "/api/v1/skills/{name}": {
+      "get": {
+        "summary": "technes show <name> --history --json",
+        "parameters": [{ "$ref": "#/components/parameters/name" }],
+        "responses": { "200": { "$ref": "#/components/responses/ok" }, "404": { "$ref": "#/components/responses/error" } }
+      }
+    },
+    "/api/v1/skills/{name}/{version}": {
+      "get": {
+        "summary": "technes show <name>/<version> --history --json",
+        "parameters": [{ "$ref": "#/components/parameters/name" }, { "$ref": "#/components/parameters/version" }],
+        "responses": { "200": { "$ref": "#/components/responses/ok" }, "404": { "$ref": "#/components/responses/error" } }
+      }
+    },
+    "/api/v1/stale": {
+      "get": {
+        "summary": "technes stale --json; all=true is --all",
+        "parameters": [{ "$ref": "#/components/parameters/all" }],
+        "responses": { "200": { "$ref": "#/components/responses/ok" }, "400": { "$ref": "#/components/responses/error" } }
+      }
+    },
+    "/api/v1/validate": {
+      "get": {
+        "summary": "technes validate --json; a workspace with errors is still 200, with the findings",
+        "responses": { "200": { "$ref": "#/components/responses/ok" }, "500": { "$ref": "#/components/responses/error" } }
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "summary": "technes workspace --json",
+        "responses": { "200": { "$ref": "#/components/responses/ok" } }
+      }
+    },
+    "/api/v1/openapi.json": {
+      "get": {
+        "summary": "This document",
+        "responses": { "200": { "description": "OpenAPI 3.1" } }
+      }
+    }
+  }
+}

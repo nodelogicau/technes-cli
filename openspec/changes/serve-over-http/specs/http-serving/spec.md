@@ -42,7 +42,7 @@ On SIGTERM or SIGINT, a server on HTTP SHALL stop accepting connections, let cal
 
 ### Requirement: Read-only REST views
 `technes serve --api --http ADDR` SHALL serve read-only views under `/api/v1/`, on the same listener as `/mcp` and behind the same token, each with the same value as a verb's `--json` output:
-- `skills` is `list`;
+- `skills` is `list`, and `all=true` is `--all`;
 - `skills/{name}` and `skills/{name}/v{n}` are `show --history`;
 - `stale` is `stale`, and `all=true` is `--all`;
 - `validate` is `validate`;
