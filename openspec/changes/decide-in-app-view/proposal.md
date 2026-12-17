@@ -2,7 +2,7 @@
 
 Only the person makes a version standing, and today they can do it only at a
 terminal with `technes decide`. A person who works with Claude Desktop is told
-about a withdrawn reason by `technes mcp`, and then has to leave the conversation
+about a withdrawn reason by `technes serve --mcp`, and then has to leave the conversation
 to answer it. In practice the decision is put off, or the model is asked to make
 it and has to refuse.
 
@@ -40,7 +40,7 @@ and show in the view what `decide` shows at the terminal.
   comes first, every sentence comes from a record, the reasons and who decided
   are kept apart, nothing is recommended, and each button says what it does.
   `technes decide` at the terminal shows the same message.
-- **Where it applies:** `technes mcp` over stdio, in a session whose client
+- **Where it applies:** `technes serve --mcp` over stdio, in a session whose client
   declared `io.modelcontextprotocol/ui` with `text/html;profile=mcp-app`.
   Elsewhere the three tools refuse and name `technes decide`. The app-only tools
   are left out of `tools/list` for other sessions. `--no-ask` turns all of it off.
@@ -75,7 +75,7 @@ None.
 - **Copied from intentions-cli**, with origin headers: the capability check, the
   signed state, the `tools/list` filter and the view's postMessage code.
 - **Clients:** checked in Claude Desktop, local agent mode, over stdio. claude.ai
-  and remote connectors are not covered: `technes mcp` has no HTTP transport.
+  and remote connectors are not covered: `technes serve --mcp` has no HTTP transport.
 - **Docs:** the `technes` skill and its installed copy, README, `docs/`, the
   server's instructions.
 - **Other repos:** none. The `particulars show` verb this relies on is in

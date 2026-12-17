@@ -1,7 +1,7 @@
 ## 1. Giving several workspaces
 
 - [ ] 1.1 Make `--claims` a string slice in `internal/cli/root.go`, and split `TECHNES_CLAIMS` with `filepath.SplitList`; the flag replaces the variable.
-- [ ] 1.2 Update the flag's help text on every verb that takes it (`stale`, `show`, `lineage`, `decide`, `mcp`).
+- [ ] 1.2 Update the flag's help text on every verb that takes it (`stale`, `show`, `lineage`, `decide`, `serve`).
 
 ## 2. Looking up
 

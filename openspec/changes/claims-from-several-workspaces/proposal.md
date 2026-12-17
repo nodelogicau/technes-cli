@@ -52,7 +52,7 @@ None.
     one function with its own tests.
   - `internal/cli/root.go`: `--claims` becomes a string slice, and
     `TECHNES_CLAIMS` is split with `filepath.SplitList`. Every verb that takes
-    `--claims` (`stale`, `show`, `lineage`, `decide`, `mcp`) gets it.
+    `--claims` (`stale`, `show`, `lineage`, `decide`, `serve`) gets it.
   - `internal/practice/text.go`: the stale and show wording for a disagreement
     and for a workspace name.
 - **Docs:** the README's section on where claims are looked up, and its MCP

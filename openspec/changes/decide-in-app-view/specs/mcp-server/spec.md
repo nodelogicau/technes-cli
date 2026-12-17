@@ -29,7 +29,7 @@ The server SHALL offer `decide_ask`, with `_meta.ui.resourceUri` naming `ui://te
 - **THEN** the call is refused and nothing is written
 
 #### Scenario: The server was started with --no-ask
-- **WHEN** `technes mcp --no-ask` is running and the model calls `decide_ask`
+- **WHEN** `technes serve --mcp --no-ask` is running and the model calls `decide_ask`
 - **THEN** it refuses, naming `technes decide`
 
 ### Requirement: The model learns the outcome without producing it

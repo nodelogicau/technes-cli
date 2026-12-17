@@ -5,7 +5,7 @@ terminal, shows the version with its reasons, withdrawn ones first, takes a
 standing typed in full, and writes the act with the person as author and no
 harness, after checking that the files and the latest act are those it showed.
 
-`technes mcp` serves standing skills over stdio and opens its instructions with
+`technes serve --mcp` serves standing skills over stdio and opens its instructions with
 any skill whose reason was withdrawn. Its two tools read. When the person asks
 the model to approve a skill, the model can only tell them to run `technes
 decide`.
@@ -47,7 +47,7 @@ in decision 5.
 - **Elicitation.** A form from the client shows plain text with no layout, and
   the clients that offer it, such as Claude Code, run where `technes decide` can
   be run. It can be added later in the way intentions-cli added it first.
-- **Remote sessions.** `technes mcp` has only stdio. A remote host's handling of
+- **Remote sessions.** `technes serve --mcp` has only stdio. A remote host's handling of
   app-only tools is unchecked.
 - **A skills manager.** Listing, drafting and retiring in a view may come later.
   This change only decides about one version.
