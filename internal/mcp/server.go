@@ -22,7 +22,8 @@ import (
 // Options bind a server to a workspace.
 type Options struct {
 	Root    string
-	Claims  string // the particulars workspace, or empty
+	Claims  string // the particulars workspace or server, or empty
+	Token   string // sent to a particulars server
 	Trial   bool   // also serve the versions on trial
 	Version string // the tool's
 	Now     func() time.Time
@@ -86,7 +87,7 @@ func (s *Server) SDK() *sdk.Server { return s.srv }
 func (s *Server) Run(ctx context.Context, t sdk.Transport) error { return s.srv.Run(ctx, t) }
 
 func (s *Server) reader() (*practice.Reader, error) {
-	return practice.Open(s.o.Root, s.o.Claims, s.o.Now())
+	return practice.Open(s.o.Root, s.o.Claims, s.o.Token, s.o.Now())
 }
 
 // answer runs a tool on the workspace as it is now. The result is the JSON that

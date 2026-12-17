@@ -1,6 +1,7 @@
 // Package claims looks up the claims that a skill rests on, by running the
-// particulars command. It reads no claim file itself, and works without the
-// command: a reference it can't look up is unresolved.
+// particulars command or by asking a particulars server over HTTP. It reads no
+// claim file itself, and works without either: a reference it can't look up is
+// unresolved.
 package claims
 
 import (
@@ -16,8 +17,15 @@ import (
 	"time"
 )
 
-// EnvClaims names the particulars workspace when --claims doesn't.
+// EnvClaims names the particulars workspace, or the URL of a particulars
+// server, when --claims doesn't.
 const EnvClaims = "TECHNES_CLAIMS"
+
+// EnvToken holds the token sent to a particulars server.
+const EnvToken = "TECHNES_CLAIMS_TOKEN"
+
+// Agent is the User-Agent sent to a particulars server.
+var Agent = "technes"
 
 // What can be said of a reference.
 const (
@@ -65,35 +73,52 @@ const Timeout = 10 * time.Second
 
 // A Lookup looks claims up for one report, each of them once.
 type Lookup struct {
-	// Dir is where particulars runs, and so looks for its workspace.
-	Dir string
-	// Claims is the particulars workspace, if it was given.
-	Claims string
-
-	command  string
-	noShow   bool   // this particulars has no show verb
+	src      source
 	sticky   string // why no claim can be looked up any more
 	resolved map[string]Reason
 }
 
-// New makes a lookup for the technes workspace at root. The claims workspace is
-// as it was given, relative to the current directory.
-func New(root, claims string) (*Lookup, error) {
-	l := &Lookup{Dir: root, resolved: map[string]Reason{}}
-	if claims != "" {
-		abs, err := filepath.Abs(claims)
-		if err != nil {
-			return nil, err
-		}
-		l.Claims = abs
-	}
-	command, err := exec.LookPath("particulars")
+// A source gives what particulars show gives for an id, or says why it can't.
+type source interface {
+	show(id string) answer
+}
+
+// An answer is a source's: the JSON, and whether it is all of show's, or why
+// there is none, and whether that holds for every other claim too.
+type answer struct {
+	out    []byte
+	whole  bool
+	why    string
+	sticky bool
+}
+
+// New makes a lookup for the technes workspace at root. Claims are where
+// given says: a particulars workspace, relative to the current directory, or
+// the URL of a particulars server, which is sent token when it isn't empty.
+// With nothing given, particulars finds its workspace from root. An http://
+// URL to a host other than loopback is a usage error.
+func New(root, given, token string) (*Lookup, error) {
+	l := &Lookup{resolved: map[string]Reason{}}
+	base, isURL, err := Parse(given)
 	if err != nil {
-		l.sticky = "the particulars command isn't installed"
-	} else if command, err = filepath.Abs(command); err != nil {
 		return nil, err
 	}
-	l.command = command
+	if isURL {
+		l.src = newServer(base, token)
+		return l, nil
+	}
+	c := &command{dir: root}
+	if given != "" {
+		if c.claims, err = filepath.Abs(given); err != nil {
+			return nil, err
+		}
+	}
+	if c.path, err = exec.LookPath("particulars"); err != nil {
+		l.sticky = "the particulars command isn't installed"
+	} else if c.path, err = filepath.Abs(c.path); err != nil {
+		return nil, err
+	}
+	l.src = c
 	return l, nil
 }
 
@@ -145,21 +170,14 @@ func (l *Lookup) look(ref string) Reason {
 	if l.sticky != "" {
 		return unresolved("%s", l.sticky)
 	}
-	if !l.noShow {
-		out, failure := l.run("show", ref)
-		if failure == nil {
-			return read(ref, out, true)
+	a := l.src.show(ref)
+	if a.why != "" {
+		if a.sticky {
+			l.sticky = a.why
 		}
-		if !strings.Contains(failure.stderr, `unknown command "show"`) {
-			return l.failed(failure)
-		}
-		l.noShow = true
+		return unresolved("%s", a.why)
 	}
-	out, failure := l.run("lineage", ref, "--depth", "1")
-	if failure != nil {
-		return l.failed(failure)
-	}
-	return read(ref, out, false)
+	return read(ref, a.out, a.whole)
 }
 
 func read(ref string, out []byte, whole bool) Reason {
@@ -188,6 +206,33 @@ func read(ref string, out []byte, whole bool) Reason {
 	return r
 }
 
+// A command looks claims up by running particulars, in the technes
+// workspace's root.
+type command struct {
+	path   string
+	dir    string
+	claims string // the particulars workspace, if it was given
+	noShow bool   // this particulars has no show verb
+}
+
+func (c *command) show(id string) answer {
+	if !c.noShow {
+		out, f := c.run("show", id)
+		if f == nil {
+			return answer{out: out, whole: true}
+		}
+		if !strings.Contains(f.stderr, `unknown command "show"`) {
+			return f.answer()
+		}
+		c.noShow = true
+	}
+	out, f := c.run("lineage", id, "--depth", "1")
+	if f != nil {
+		return f.answer()
+	}
+	return answer{out: out}
+}
+
 // failure is a command that gave no answer.
 type failure struct {
 	code    int
@@ -196,27 +241,26 @@ type failure struct {
 	timeout bool
 }
 
-func (l *Lookup) failed(f *failure) Reason {
+func (f *failure) answer() answer {
 	switch {
 	case f.timeout:
-		l.sticky = fmt.Sprintf("particulars gave no answer in %s", Timeout)
+		return answer{why: fmt.Sprintf("particulars gave no answer in %s", Timeout), sticky: true}
 	case f.code == 5:
-		l.sticky = "particulars found no workspace of claims; give one with --claims or " + EnvClaims
+		return answer{why: "particulars found no workspace of claims; give one with --claims or " + EnvClaims, sticky: true}
 	case f.code == 3:
-		return unresolved("particulars has no such claim in its workspace")
+		return answer{why: "particulars has no such claim in its workspace"}
 	default:
-		return unresolved("particulars failed: %s", f.message)
+		return answer{why: "particulars failed: " + f.message}
 	}
-	return unresolved("%s", l.sticky)
 }
 
 // run runs one verb about one claim, without a shell.
-func (l *Lookup) run(verb, id string, flags ...string) ([]byte, *failure) {
+func (c *command) run(verb, id string, flags ...string) ([]byte, *failure) {
 	args := append([]string{verb, id, "--json"}, flags...)
-	if l.Claims != "" {
-		args = append(args, "--workspace", l.Claims)
+	if c.claims != "" {
+		args = append(args, "--workspace", c.claims)
 	}
-	return invoke(l.command, l.Dir, args)
+	return invoke(c.path, c.dir, args)
 }
 
 // invoke runs particulars in a directory, without a shell.

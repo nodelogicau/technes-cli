@@ -28,8 +28,10 @@ then by TECHNES_WORKSPACE, then the nearest at or above this directory. In each
 directory a workspace's technes.yaml comes before a .technes pointer.
 
 It also says where the claims that skills rest on would be looked up: given by
---claims or TECHNES_CLAIMS, or found by particulars from the workspace, not from
-this directory. Not finding them isn't an error.`,
+--claims or TECHNES_CLAIMS, as a directory or the URL of a particulars server,
+or found by particulars from the workspace, not from this directory. A URL isn't
+contacted, and only whether TECHNES_CLAIMS_TOKEN is set is said, never the
+token. Not finding claims isn't an error.`,
 		Args: cobra.NoArgs,
 		RunE: run(func([]string) error {
 			found, err := store.Locate(a.workspace, a.Getenv(store.EnvWorkspace), ".")
@@ -43,8 +45,11 @@ this directory. Not finding them isn't an error.`,
 			if err != nil {
 				return err
 			}
-			r := workspaceReport{Found: *found, Format: validate.Profile, Person: person,
-				Claims: claims.Locate(found.Root, a.claims, a.Getenv(claims.EnvClaims))}
+			where, err := claims.Locate(found.Root, a.claims, a.Getenv(claims.EnvClaims), a.Getenv(claims.EnvToken))
+			if err != nil {
+				return err
+			}
+			r := workspaceReport{Found: *found, Format: validate.Profile, Person: person, Claims: where}
 			var b strings.Builder
 			fmt.Fprintf(&b, "Workspace: %s\n", r.Root)
 			switch r.By {
@@ -58,9 +63,16 @@ this directory. Not finding them isn't an error.`,
 				fmt.Fprintf(&b, "Found by:  the pointer %s\n", r.Pointer)
 			}
 			fmt.Fprintf(&b, "Person:    %s\n", r.Person)
-			if r.Claims.Root != "" {
+			switch {
+			case r.Claims.URL != "":
+				token := "no token"
+				if *r.Claims.Token {
+					token = "a token from " + claims.EnvToken
+				}
+				fmt.Fprintf(&b, "Claims:    %s (given by %s, %s)\n", r.Claims.URL, r.Claims.GivenBy, token)
+			case r.Claims.Root != "":
 				fmt.Fprintf(&b, "Claims:    %s (given by %s)\n", r.Claims.Root, r.Claims.GivenBy)
-			} else {
+			default:
 				fmt.Fprintf(&b, "Claims:    none: %s\n", r.Claims.Note)
 			}
 			return a.emit(r, b.String())

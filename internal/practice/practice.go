@@ -19,13 +19,14 @@ type Reader struct {
 	Lookup *claims.Lookup
 }
 
-// Open reads a workspace. The claims directory can be empty.
-func Open(root, claimsDir string, now time.Time) (*Reader, error) {
+// Open reads a workspace. Claims are where claims.New says: given can be
+// empty, a directory or a URL, and token is sent to a URL.
+func Open(root, given, token string, now time.Time) (*Reader, error) {
 	w, err := validate.Open(root, now, nil)
 	if err != nil {
 		return nil, err
 	}
-	l, err := claims.New(root, claimsDir)
+	l, err := claims.New(root, given, token)
 	if err != nil {
 		return nil, err
 	}
