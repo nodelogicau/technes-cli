@@ -25,7 +25,15 @@ Making a technes workspace for one person with `technes init`, saying which work
 - **THEN** it exits 2 and writes nothing
 
 ### Requirement: Saying which workspace is used
-`technes workspace` SHALL report the workspace that a verb run in the same place would use: its `root`, `found_by` (`flag`, `env`, `marker` or `pointer`), the `pointer` followed when there was one, its `format` and its `person`. It SHALL also report `claims`, saying how the claims would be looked up: `given_by` `--claims`, `TECHNES_CLAIMS`, `particulars` or `none`, the `root` when there is one, and a `note` when there is none. For `particulars`, the root SHALL be the one `particulars workspace` gives when run in the workspace's root. Not finding claims SHALL NOT be an error.
+`technes workspace` SHALL report the workspace that a verb run in the same place would use: its `root`, `found_by` (`flag`, `env`, `marker` or `pointer`), the `pointer` followed when there was one, its `format` and its `person`.
+
+It SHALL also report `claims`, saying how the claims would be looked up:
+- `given_by`: `--claims`, `TECHNES_CLAIMS`, `particulars` or `none`;
+- `root`, when the claims are in a directory;
+- `url` and `token` (`true` or `false`), when they are reached over HTTP;
+- a `note`, when there are none.
+
+For `particulars`, the root SHALL be the one `particulars workspace` gives when run in the workspace's root. A URL SHALL be reported without contacting it, and the token's value SHALL NOT be reported. Not finding claims SHALL NOT be an error.
 
 #### Scenario: Found by walking up
 - **WHEN** `technes workspace --json` is run inside a workspace
@@ -38,6 +46,10 @@ Making a technes workspace for one person with `technes init`, saying which work
 #### Scenario: particulars isn't installed
 - **WHEN** `technes workspace` is run where the `particulars` command can't be found
 - **THEN** `claims.given_by` is `none`, the note says the command isn't installed, and the command exits 0
+
+#### Scenario: Claims over HTTP
+- **WHEN** `TECHNES_CLAIMS` is `https://host/particulars` and `TECHNES_CLAIMS_TOKEN` is set
+- **THEN** `claims` is `{"given_by":"TECHNES_CLAIMS","url":"https://host/particulars","token":true}`, no request is made, and the token appears nowhere in the output
 
 ### Requirement: Writing a pointer
 `technes workspace pointer [dir] [--at <dir>] [--force]` SHALL write a `.technes` pointer in `--at` (default: the current directory) naming a workspace that exists: `dir` if given, otherwise the one that would be used now. The path SHALL be relative when the workspace is at or below the pointer's directory, and absolute otherwise, and the result SHALL say which as `{"pointer", "root", "target", "relative"}`. The text output SHALL say that an absolute pointer is specific to this machine. Writing a pointer that names the same workspace SHALL change nothing and succeed. It SHALL refuse with exit 2, writing nothing:
