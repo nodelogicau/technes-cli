@@ -4,9 +4,9 @@ description: Keep a person's skills with their reasons in a technes workspace, u
 license: MIT
 compatibility: Requires the `technes` binary on PATH and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
 metadata:
-  version: "5b1f243-dirty"
+  version: "dev"
 ---
-<!-- installed by technes 5b1f243-dirty; regenerate with: technes skill install -->
+<!-- installed by technes dev; regenerate with: technes skill install -->
 
 A skill in a technes workspace is the person's practice: a way of doing
 something that recurs. Each version names the reasons it rests on, and the
@@ -145,7 +145,7 @@ couldn't be checked.
 
 ## On the command line
 
-Every verb but `decide` and `mcp` takes `--json`: pass it, and parse the result.
+Every verb but `decide` and `serve` takes `--json`: pass it, and parse the result.
 
 | Verb | What it does |
 |---|---|

@@ -144,7 +144,7 @@ couldn't be checked.
 
 ## On the command line
 
-Every verb but `decide` and `mcp` takes `--json`: pass it, and parse the result.
+Every verb but `decide` and `serve` takes `--json`: pass it, and parse the result.
 
 | Verb | What it does |
 |---|---|

@@ -40,7 +40,7 @@ type skillsResult struct {
 	Skill      entry   `json:"skill"`
 }
 
-// connect runs technes mcp and gives a client of it.
+// connect runs technes serve --mcp and gives a client of it.
 func (e *env) connect(args ...string) *sdk.ClientSession {
 	e.t.Helper()
 	fromClient, toServer := io.Pipe()
@@ -50,7 +50,7 @@ func (e *env) connect(args ...string) *sdk.ClientSession {
 	env.Stdin = fromClient
 	done := make(chan int, 1)
 	go func() {
-		done <- Execute(append([]string{"mcp", "--workspace", e.root}, args...), env)
+		done <- Execute(append([]string{"serve", "--mcp", "--workspace", e.root}, args...), env)
 		_ = toClient.Close()
 	}()
 	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
@@ -67,7 +67,7 @@ func (e *env) connect(args ...string) *sdk.ClientSession {
 		_ = cs.Close()
 		_ = toServer.Close()
 		if code := <-done; code != 0 {
-			e.t.Errorf("technes mcp: exit %d: %s", code, errs.String())
+			e.t.Errorf("technes serve --mcp: exit %d: %s", code, errs.String())
 		}
 	})
 	return cs
@@ -271,5 +271,25 @@ func TestTheToolsReadAndDontWrite(t *testing.T) {
 	}
 	if got, isErr := call(t, cs, "show", map[string]any{"skill": "b"}); !isErr || !strings.HasPrefix(got, "not_found: ") {
 		t.Error(got)
+	}
+}
+
+// serve alone and with --trial is refused for --mcp, before any workspace is
+// looked for; the old verb is unknown; and serve takes no --json.
+func TestServingNeedsMCP(t *testing.T) {
+	e := newEnv(t)
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"serve"}, {"serve", "--trial"}} {
+		r := e.run(args...)
+		if r.exit != 2 || !strings.Contains(r.err, "--mcp") || r.out != "" {
+			t.Errorf("%v: %+v", args, r)
+		}
+	}
+	if r := e.run("mcp"); r.exit != 2 || !strings.Contains(r.err, `unknown command "mcp"`) {
+		t.Errorf("mcp: %+v", r)
+	}
+	e.init()
+	if r := e.in("serve", "--mcp", "--json"); r.exit != 2 || r.out != "" {
+		t.Errorf("serve --mcp --json: %+v", r)
 	}
 }

@@ -68,11 +68,11 @@ act. The other verbs use the workspace given by `--workspace`, then by
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `mcp [--trial]` | Serves the standing skills to an MCP client. |
+| `serve --mcp [--trial]` | Serves the standing skills to an MCP client. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
 | `version` | Prints the version. |
 
-Every verb but `decide` and `mcp` takes `--json`. `init` and `skill` need no
+Every verb but `decide` and `serve` takes `--json`. `init` and `skill` need no
 workspace. No verb runs git: you commit
 what was written.
 
@@ -141,8 +141,11 @@ not why or when. That needs a later one, with the `show` verb.
 ### In Claude Code
 
 ```
-claude mcp add technes -- technes mcp --workspace /path/to/practice --claims /path/to/claims
+claude mcp add technes -- technes serve --mcp --workspace /path/to/practice --claims /path/to/claims
 ```
+
+Up to v0.1.1 this was `technes mcp`. Since v0.2.0 it is `technes serve --mcp`, as
+in `particulars`, `intentions` and `episodes`, and `technes mcp` is an unknown verb.
 
 The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte
