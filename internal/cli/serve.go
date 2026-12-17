@@ -1,61 +1,176 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
+	"github.com/nodelogicau/technes-cli/internal/api"
 	"github.com/nodelogicau/technes-cli/internal/apperr"
+	"github.com/nodelogicau/technes-cli/internal/claims"
 	"github.com/nodelogicau/technes-cli/internal/mcp"
 )
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP, trial bool
+	var useMCP, useAPI, trial bool
+	var httpAddr, tokenFile string
 	cmd := &cobra.Command{
-		Use:   "serve --mcp [--trial]",
+		Use:   "serve [--mcp] [--api] [--trial] [--http ADDR [--http-token-file F]]",
 		Short: "Serve the standing skills to an MCP client, and report withdrawn reasons",
-		Long: `With --mcp, serves the workspace to an MCP client over standard input and
-output, and writes nothing to it. --mcp is required, as it is for serve in
-particulars, intentions and episodes.
+		Long: `With --mcp, serves the workspace to an MCP client, over standard input and
+output, or over Streamable HTTP with --http, and writes nothing to it. --mcp or
+--api is required, as it is for serve in particulars, intentions and episodes.
 
 The newest standing version of each skill is served through the MCP Skills
 extension, at skill://standing/<name>/SKILL.md, byte for byte as it was approved.
-The server's instructions open with any skill that rests on a withdrawn claim. The
-staleness and show tools give the JSON of technes stale and technes show --history,
-worked out when they are called. No tool approves a skill: that is technes decide.`,
+The server's instructions open with any skill that rests on a withdrawn claim,
+worked out when each session starts. The staleness and show tools give the JSON
+of technes stale and technes show --history, worked out when they are called. No
+tool approves a skill: that is technes decide.
+
+HTTP: --http ADDR (host:port; ":8080" means every interface) serves MCP at /mcp.
+Each request must carry "Authorization: Bearer <token>", the token read from
+--http-token-file (trimmed) or else $` + EnvHTTPToken + `; never from a flag value.
+With no token, the server listens only on loopback (127.0.0.1, ::1 or localhost)
+and refuses any other address. GET /healthz answers {"status":"ok","version":...}
+without the token; every other path is 404. On SIGTERM or SIGINT the server stops
+accepting connections, lets calls in flight finish for up to 30s, and exits 0.
+TLS is left to a proxy in front.
+
+REST: --api (which needs --http) also serves read-only views under /api/v1/ on
+the same listener, behind the same token, each the JSON of a verb: skills (list),
+skills/<name> and skills/<name>/v<n> (show --history), stale, validate and status
+(workspace). all=true is --all for skills and stale. GET /api/v1/openapi.json
+describes them. Without a token, /api/ answers only requests addressed to
+loopback. A technes-cli extension, not part of technes/0.1.
+
+  TECHNES_HTTP_TOKEN=... technes serve --mcp --api --http :8080 --workspace /data`,
 		Args: cobra.NoArgs,
 		RunE: run(func([]string) error {
-			if !useMCP {
-				return apperr.Usage("serve needs --mcp")
+			if !useMCP && !useAPI {
+				return apperr.Usage("serve needs --mcp or --api")
+			}
+			if useAPI && httpAddr == "" {
+				return apperr.Usage("--api needs --http")
+			}
+			if tokenFile != "" && httpAddr == "" {
+				return apperr.Usage("--http-token-file needs --http")
 			}
 			if err := a.noJSON("serve"); err != nil {
 				return err
+			}
+			var token string
+			if httpAddr != "" {
+				var err error
+				if token, err = a.httpToken(tokenFile); err != nil {
+					return err
+				}
+				if err := checkHTTPAddr(httpAddr, token); err != nil {
+					return err
+				}
 			}
 			root, err := a.findWorkspace()
 			if err != nil {
 				return err
 			}
-			s, err := mcp.New(mcp.Options{Root: root, Claims: a.claimsDir(), Trial: trial, Version: version, Now: a.Now})
-			if err != nil {
-				return err
-			}
+			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Trial: trial, Version: version, Now: a.Now}
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
-			err = s.Run(ctx, &sdk.IOTransport{Reader: io.NopCloser(a.Stdin), Writer: nopWriteCloser{a.Stdout}})
-			if ctx.Err() != nil {
-				return nil
+			if httpAddr == "" {
+				s, err := mcp.New(opts)
+				if err != nil {
+					return err
+				}
+				err = s.Run(ctx, &sdk.IOTransport{Reader: io.NopCloser(a.Stdin), Writer: nopWriteCloser{a.Stdout}})
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
 			}
-			return err
+			return a.serveHTTP(ctx, opts, httpAddr, token, useMCP, useAPI)
 		}),
 	}
-	cmd.Flags().BoolVar(&useMCP, "mcp", false, "serve over the Model Context Protocol, on standard input and output")
+	cmd.Flags().BoolVar(&useMCP, "mcp", false, "serve over the Model Context Protocol: on standard input and output, or over HTTP with --http")
+	cmd.Flags().BoolVar(&useAPI, "api", false, "serve the read-only REST views under /api/v1/ (needs --http)")
 	cmd.Flags().BoolVar(&trial, "trial", false, "also serve the versions on trial, at their own paths")
+	cmd.Flags().StringVar(&httpAddr, "http", "", "serve over HTTP at host:port instead of standard input and output")
+	cmd.Flags().StringVar(&tokenFile, "http-token-file", "", "a file holding the bearer token for --http (default: $"+EnvHTTPToken+")")
 	a.claimsFlag(cmd)
 	return cmd
+}
+
+// serveHTTP serves MCP, the REST views or both on one listener until ctx ends.
+func (a *app) serveHTTP(ctx context.Context, opts mcp.Options, addr, token string, useMCP, useAPI bool) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	var errMu sync.Mutex
+	report := func(err error) {
+		errMu.Lock()
+		defer errMu.Unlock()
+		fmt.Fprintf(a.Stderr, "technes serve: a session couldn't start: %v\n", err)
+	}
+	var ss *sessions
+	var apiH http.Handler
+	var paths []string
+	if useMCP {
+		ss = &sessions{report: report, make: func() (*sdk.Server, error) {
+			s, err := mcp.New(opts)
+			if err != nil {
+				return nil, err
+			}
+			return s.SDK(), nil
+		}}
+		paths = append(paths, ln.Addr().String()+"/mcp")
+	}
+	if useAPI {
+		apiH = api.Handler((&apiHandler{a: a, opts: opts}).run, token, version)
+		paths = append(paths, ln.Addr().String()+"/api/v1/")
+	}
+	need := "a token is required"
+	if token == "" {
+		need = "no token (loopback only)"
+	}
+	fmt.Fprintf(a.Stderr, "technes %s serving %s over HTTP at %s; %s\n", version, opts.Root, strings.Join(paths, " and "), need)
+	return serveHTTP(ctx, ln, ss, httpMux(ss, token, apiH))
+}
+
+// apiHandler runs the reading verbs in-process on the served workspace, with
+// the claims the server was given.
+type apiHandler struct {
+	a    *app
+	opts mcp.Options
+}
+
+func (h *apiHandler) run(flags, positional []string) (stdout, stderr []byte, exit int) {
+	args := append(append([]string{}, flags...), "--json", "--workspace", h.opts.Root)
+	if len(positional) > 0 {
+		args = append(append(args, "--"), positional...)
+	}
+	getenv := h.a.Getenv
+	var out, errs bytes.Buffer
+	exit = Execute(args, Env{
+		Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errs, Now: h.a.Now,
+		Getenv: func(k string) string {
+			if k == claims.EnvClaims {
+				return h.opts.Claims
+			}
+			return getenv(k)
+		},
+		Terminal: func() bool { return false },
+	})
+	return out.Bytes(), errs.Bytes(), exit
 }
 
 type nopWriteCloser struct{ io.Writer }

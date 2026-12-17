@@ -88,7 +88,7 @@ version's digest, and one naming another workspace is replaced only with
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `serve --mcp [--trial]` | Serves the standing skills to an MCP client. |
+| `serve --mcp [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, and read-only views over HTTP. |
 | `workspace` | Says which workspace is used, how it was found, and where its claims are. |
 | `workspace pointer [dir] [--at D] [--force]` | Writes a `.technes` pointer to a workspace. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
@@ -182,6 +182,53 @@ tool writes anything, so the model can't approve a skill: you run
 The instructions are written when a session starts, and the tools answer as things
 are when they are called. A client that doesn't know the extension still gets the
 instructions and the tools.
+
+### Over HTTP
+
+```
+TECHNES_HTTP_TOKEN=… technes serve --mcp --api --http :8080 --workspace /data/practice
+```
+
+`--http ADDR` serves MCP Streamable HTTP at `/mcp` instead of over stdio, as the
+other memory CLIs do, so a hosted deployment can start each of them the same way.
+
+- **Token.** Every request to `/mcp` and `/api/` needs
+  `Authorization: Bearer <token>`. The token is the trimmed contents of
+  `--http-token-file`, else `$TECHNES_HTTP_TOKEN`. It's never taken from a flag
+  value.
+- **No token.** Without one, the server listens only on loopback (`127.0.0.1`,
+  `::1` or `localhost`) and refuses any other address. `/api/` then answers only
+  requests addressed to loopback, which stops DNS rebinding.
+- **Readiness.** `GET /healthz` answers `{"status":"ok","version":…}` without
+  the token. Every other path is 404.
+- **Sessions.** Each session's instructions are worked out when it starts, so a
+  server that has run for days still opens with what is stale now.
+- **Shutdown.** On SIGTERM or SIGINT the server stops accepting connections,
+  lets calls in flight finish for up to 30 seconds, and exits 0.
+- **TLS** is left to a proxy in front.
+
+`--api` (which needs `--http`) adds read-only views under `/api/v1/` on the same
+listener, for an app that needs no model. Each body has the value of a verb's
+`--json` output:
+
+| Route | Query | Same value as |
+|---|---|---|
+| `/api/v1/skills` | `all` | `list [--all] --json` |
+| `/api/v1/skills/{name}` | — | `show <name> --history --json` |
+| `/api/v1/skills/{name}/v{n}` | — | `show <name>/v<n> --history --json` |
+| `/api/v1/stale` | `all` | `stale [--all] --json` |
+| `/api/v1/validate` | — | `validate --json` (a workspace with errors is still 200, with the findings) |
+| `/api/v1/status` | — | `workspace --json` |
+| `/api/v1/openapi.json` | — | the OpenAPI 3.1 document |
+
+The conventions are those of the other memory CLIs:
+- GET and HEAD only, otherwise 405;
+- an unknown, repeated or malformed parameter is a 400 `usage` error that names
+  it;
+- errors are `{"error":{"code","message"}}`, with the CLI's codes;
+- every response has an `ETag`, and `If-None-Match` gets 304.
+
+`--api` works with or without `--mcp`.
 
 ### Teaching an agent
 

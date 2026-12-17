@@ -79,6 +79,7 @@ type claimStore struct {
 	NoShow bool   // an older particulars
 	Fail   int    // an exit code for everything
 	Root   string // what particulars workspace gives; the directory it runs in, if empty
+	Delay  int    // milliseconds to wait before answering about a claim
 	Claims map[string]map[string]any
 }
 
@@ -112,6 +113,7 @@ func standIn(args []string) int {
 		return 0
 	}
 	verb, id := args[0], args[1]
+	time.Sleep(time.Duration(s.Delay) * time.Millisecond)
 	if verb == "show" && s.NoShow {
 		fmt.Fprintln(os.Stderr, `error: unknown command "show" for "particulars"`)
 		return 2

@@ -155,7 +155,7 @@ func (a *app) root() *cobra.Command {
 of a skill names the claims it rests on. A harness drafts and tries versions;
 only the person makes one standing practice, with technes decide.
 
-Every verb but decide and mcp takes --json, and no verb runs git. Exit codes:
+Every verb but decide and serve takes --json, and no verb runs git. Exit codes:
 
   0  success, also when stale finds something
   1  runtime error, or validate can give no verdict

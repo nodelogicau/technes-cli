@@ -274,14 +274,14 @@ func TestTheToolsReadAndDontWrite(t *testing.T) {
 	}
 }
 
-// serve alone and with --trial is refused for --mcp, before any workspace is
-// looked for; the old verb is unknown; and serve takes no --json.
+// serve alone and with --trial is refused for --mcp or --api, before any
+// workspace is looked for; the old verb is unknown; and serve takes no --json.
 func TestServingNeedsMCP(t *testing.T) {
 	e := newEnv(t)
 	t.Chdir(t.TempDir())
 	for _, args := range [][]string{{"serve"}, {"serve", "--trial"}} {
 		r := e.run(args...)
-		if r.exit != 2 || !strings.Contains(r.err, "--mcp") || r.out != "" {
+		if r.exit != 2 || !strings.Contains(r.err, "--mcp") || !strings.Contains(r.err, "--api") || r.out != "" {
 			t.Errorf("%v: %+v", args, r)
 		}
 	}

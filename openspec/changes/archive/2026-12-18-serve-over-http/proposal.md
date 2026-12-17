@@ -24,7 +24,7 @@ claude.ai and Claude Desktop reach a person's skills as a connector.
   with the skills that are stale now.
 - **`technes serve --api`** (needs `--http`) serves read-only REST views under
   `/api/v1/` on the same listener, behind the same token:
-  - `skills` is `list`;
+  - `skills` is `list` (with `all`);
   - `skills/{name}` and `skills/{name}/v{n}` are `show --history`;
   - `stale` (with `all`) is `stale`;
   - `validate` is `validate`;
@@ -56,7 +56,7 @@ claude.ai and Claude Desktop reach a person's skills as a connector.
     episodes-cli `internal/cli/cmd_serve.go` @93ae191, with an origin
     comment.
   - New `internal/api`, adapted from episodes-cli `internal/api` @93ae191.
-    It calls `practice.Reader` directly, not the MCP tools.
+    It runs technes's reading verbs in-process, not the MCP tools.
   - `internal/mcp`: a server per session for HTTP.
 - **Dependencies:** none new. The go-sdk already has
   `NewStreamableHTTPHandler`.
