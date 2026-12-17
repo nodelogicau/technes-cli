@@ -1,12 +1,12 @@
 # MCP Server
 
 ## Purpose
-Serving skills that are standing practice to a harness with `technes mcp`, telling the model about withdrawn reasons, and changing nothing.
+Serving skills that are standing practice to a harness with `technes serve --mcp`, telling the model about withdrawn reasons, and changing nothing.
 
 ## Requirements
 
 ### Requirement: Standing skills are served
-`technes mcp` SHALL serve over standard input and output, through the MCP Skills extension, the highest-numbered `standing` version of each skill at `skill://standing/<name>/SKILL.md`, with its other files beside it and a digest for each. With `--trial` it SHALL also serve versions on trial, at `skill://<skill path>/SKILL.md`. It SHALL NOT serve a version whose files aren't those its standing is for, or a file that isn't part of the version.
+`technes serve --mcp` SHALL serve over standard input and output, through the MCP Skills extension, the highest-numbered `standing` version of each skill at `skill://standing/<name>/SKILL.md`, with its other files beside it and a digest for each. With `--trial` it SHALL also serve versions on trial, at `skill://<skill path>/SKILL.md`. It SHALL NOT serve a version whose files aren't those its standing is for, or a file that isn't part of the version.
 
 #### Scenario: A host lists skills
 - **WHEN** `search-web/v1` is `standing` and `v2` is on `trial`
@@ -44,3 +44,14 @@ The server SHALL offer a `staleness` tool and a `show` tool, whose results equal
 #### Scenario: The model is asked to approve a skill
 - **WHEN** the person tells the model to make a skill standing
 - **THEN** no tool does it, and the instructions say that the person runs `technes decide`
+
+### Requirement: Serving needs --mcp
+`technes serve` SHALL refuse to start without `--mcp`, as a usage error that names `--mcp`, before it looks for a workspace. There SHALL be no `mcp` verb.
+
+#### Scenario: serve is run alone
+- **WHEN** `technes serve` is run, with or without `--trial`
+- **THEN** it exits 2, the error names `--mcp`, and nothing is written to standard output
+
+#### Scenario: The old verb is run
+- **WHEN** `technes mcp` is run
+- **THEN** it exits 2 as an unknown verb

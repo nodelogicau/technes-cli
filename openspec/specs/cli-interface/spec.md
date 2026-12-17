@@ -6,7 +6,7 @@ What the verbs have in common: JSON output, exit codes, how the workspace is fou
 ## Requirements
 
 ### Requirement: JSON on every verb
-Every verb except `decide` and `mcp` SHALL accept `--json`. On success it SHALL write one JSON object to standard output. On failure it SHALL write `{"error": {"code": <string>, "message": <string>}}` to standard error and nothing to standard output, except that a failed check SHALL still write its report.
+Every verb except `decide` and `serve` SHALL accept `--json`. On success it SHALL write one JSON object to standard output. On failure it SHALL write `{"error": {"code": <string>, "message": <string>}}` to standard error and nothing to standard output, except that a failed check SHALL still write its report.
 
 #### Scenario: A verb fails
 - **WHEN** `technes show no-such-skill --json` is run
@@ -15,6 +15,10 @@ Every verb except `decide` and `mcp` SHALL accept `--json`. On success it SHALL 
 #### Scenario: A workspace isn't valid
 - **WHEN** `technes validate --json` finds a breach
 - **THEN** the report is on standard output and the exit code is 4
+
+#### Scenario: The server is asked for JSON
+- **WHEN** `technes serve --mcp --json` is run
+- **THEN** it exits 2 without serving
 
 ### Requirement: Exit codes
 The CLI SHALL exit 0 on success, 1 on a runtime error or when validation can give no verdict, 2 on a usage error or a refused write, 3 when what was named isn't found, 4 when `validate` or `index --check` fails, and 5 when there is no workspace.
