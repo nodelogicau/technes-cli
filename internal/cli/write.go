@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,15 +16,19 @@ import (
 
 func (a *app) initCmd() *cobra.Command {
 	var person string
+	var pointer bool
 	cmd := &cobra.Command{
-		Use:   "init [dir] --person <reference>",
+		Use:   "init [dir] --person <reference> [--pointer]",
 		Short: "Make a workspace for one person",
 		Long: `Makes a workspace: technes.yaml, an empty index, skills/, acts/, and a
 .gitattributes that keeps git from converting the skills' files.
 
 --person is a reference to the one person whose practice it records, such as a
 URL. It is compared character for character, and can't be changed once there is
-an act.`,
+an act.
+
+--pointer also writes a .technes pointer here naming the new workspace, so that
+verbs run here and below find it. It needs a dir other than this one.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: run(func(args []string) error {
 			if person = strings.TrimSpace(person); person == "" {
@@ -33,11 +38,28 @@ an act.`,
 			if len(args) == 1 {
 				dir = args[0]
 			}
+			var p *store.Pointer
+			if pointer {
+				if len(args) == 0 || sameDir(dir, ".") {
+					return apperr.Usage("--pointer needs a dir other than this one: the pointer goes here, and names the workspace made there")
+				}
+				var err error
+				if p, err = store.PlanPointer(".", dir, false); err != nil {
+					return err
+				}
+			}
 			made, err := store.Init(dir, person)
 			if err != nil {
 				return err
 			}
 			text := fmt.Sprintf("Made a technes workspace at %s for %s.\n", made.Root, person)
+			if p != nil {
+				if err := p.Write(); err != nil {
+					return err
+				}
+				made.Pointer = p
+				text += pointerText(p)
+			}
 			if made.AddAttributes != "" {
 				text += fmt.Sprintf("There is a .gitattributes already. Add this line to it, or git can change the skills' digests:\n\n%s\n", made.AddAttributes)
 			}
@@ -45,6 +67,7 @@ an act.`,
 		}),
 	}
 	cmd.Flags().StringVar(&person, "person", "", "the person whose standing practice the workspace records")
+	cmd.Flags().BoolVar(&pointer, "pointer", false, "also write a .technes pointer here naming the new workspace")
 	return cmd
 }
 
@@ -299,4 +322,11 @@ fails, and names the files.`,
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "write nothing, and exit 4 when a rebuild would change something or fail")
 	return cmd
+}
+
+// sameDir says whether two paths name one directory.
+func sameDir(a, b string) bool {
+	x, err1 := filepath.Abs(a)
+	y, err2 := filepath.Abs(b)
+	return err1 == nil && err2 == nil && x == y
 }

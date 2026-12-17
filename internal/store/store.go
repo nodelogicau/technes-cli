@@ -14,7 +14,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/nodelogicau/technes-cli/internal/apperr"
 	"github.com/nodelogicau/technes-cli/internal/validate"
 )
 
@@ -24,40 +23,6 @@ const Marker = "technes.yaml"
 
 // EnvWorkspace names the workspace when --workspace doesn't.
 const EnvWorkspace = "TECHNES_WORKSPACE"
-
-// Find gives the root of the workspace: the one named by the flag, then by the
-// environment, then the nearest at or above the directory.
-func Find(flag, env, dir string) (string, error) {
-	for _, named := range []struct{ by, dir string }{{"--workspace", flag}, {EnvWorkspace, env}} {
-		if named.dir == "" {
-			continue
-		}
-		root, err := filepath.Abs(named.dir)
-		if err != nil {
-			return "", err
-		}
-		if ok, err := isWorkspace(root); err != nil {
-			return "", err
-		} else if !ok {
-			return "", apperr.NoWorkspace("%s names %s, which is not a workspace: it has no %s with a workspace key", named.by, named.dir, Marker)
-		}
-		return root, nil
-	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return "", err
-	}
-	for {
-		if ok, err := isWorkspace(dir); err != nil || ok {
-			return dir, err
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", apperr.NoWorkspace("no workspace found: run technes init, or set --workspace or %s", EnvWorkspace)
-		}
-		dir = parent
-	}
-}
 
 // isWorkspace says whether a directory's technes.yaml marks a workspace. One
 // that can't be read is an error, except beside a SKILL.md, where it is a

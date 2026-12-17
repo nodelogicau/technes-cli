@@ -76,8 +76,9 @@ func installStandIn() (string, error) {
 
 // store is what the stand-in holds, in the JSON of particulars show, by id.
 type claimStore struct {
-	NoShow bool // an older particulars
-	Fail   int  // an exit code for everything
+	NoShow bool   // an older particulars
+	Fail   int    // an exit code for everything
+	Root   string // what particulars workspace gives; the directory it runs in, if empty
 	Claims map[string]map[string]any
 }
 
@@ -100,6 +101,15 @@ func standIn(args []string) int {
 	}
 	if s.Fail != 0 {
 		return fail(s.Fail, "no_workspace", "no workspace found")
+	}
+	if args[0] == "workspace" {
+		root := s.Root
+		if root == "" {
+			root, _ = os.Getwd()
+		}
+		out, _ := json.Marshal(map[string]string{"root": root, "via": "marker"})
+		fmt.Println(string(out))
+		return 0
 	}
 	verb, id := args[0], args[1]
 	if verb == "show" && s.NoShow {

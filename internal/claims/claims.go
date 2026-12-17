@@ -212,14 +212,19 @@ func (l *Lookup) failed(f *failure) Reason {
 
 // run runs one verb about one claim, without a shell.
 func (l *Lookup) run(verb, id string, flags ...string) ([]byte, *failure) {
-	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
-	defer cancel()
 	args := append([]string{verb, id, "--json"}, flags...)
 	if l.Claims != "" {
 		args = append(args, "--workspace", l.Claims)
 	}
-	cmd := exec.CommandContext(ctx, l.command, args...)
-	cmd.Dir = l.Dir
+	return invoke(l.command, l.Dir, args)
+}
+
+// invoke runs particulars in a directory, without a shell.
+func invoke(command, dir string, args []string) ([]byte, *failure) {
+	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, command, args...)
+	cmd.Dir = dir
 	cmd.WaitDelay = time.Second // a child that holds the pipes open can't hang a report
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
