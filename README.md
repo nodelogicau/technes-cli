@@ -20,6 +20,26 @@ On macOS or Linux, from the same tap as `particulars`, `intentions` and
 brew install nodelogicau/tap/technes
 ```
 
+On Linux or macOS without Homebrew, including CI runners, containers and agent
+sandboxes:
+
+```sh
+curl -sSL https://raw.githubusercontent.com/nodelogicau/technes-cli/main/install.sh | sh
+```
+
+The script downloads the release archive for your platform (amd64 or arm64),
+checks it against the release's `checksums.txt`, and never prompts. It installs
+to `/usr/local/bin` when it can, directly or through passwordless `sudo`,
+otherwise to `~/.local/bin`, and says where. It needs `curl` or `wget`, and
+`sha256sum` or `shasum`, so it also runs on Alpine's BusyBox. Set
+`TECHNES_VERSION=v0.1.0` to pin a release, or `TECHNES_INSTALL_DIR=…` to choose
+the directory. In a Dockerfile:
+
+```dockerfile
+RUN wget -qO- https://raw.githubusercontent.com/nodelogicau/technes-cli/main/install.sh \
+      | TECHNES_VERSION=v0.1.0 TECHNES_INSTALL_DIR=/usr/local/bin sh
+```
+
 Each [release](https://github.com/nodelogicau/technes-cli/releases) also has an
 archive for darwin, linux and windows on amd64 and arm64, with a
 `checksums.txt` of their SHA-256 sums. The binaries are not signed or

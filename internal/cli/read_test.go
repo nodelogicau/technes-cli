@@ -239,6 +239,35 @@ func TestParticularsDoesntGiveTheReason(t *testing.T) {
 	has(t, e.inOK("show", "a"), "Who recorded the claim isn't known")
 }
 
+func TestTheSkillRestsOnARetractedSynthesis(t *testing.T) {
+	s1 := synthesis(1)
+	for _, older := range []bool{false, true} {
+		e := newEnv(t)
+		e.claims.Claims[s1] = map[string]any{
+			"id": s1, "type": "synthesis", "content": "The two reports agree.", "timestamp": "2026-12-01T00:00:00Z",
+			"source": map[string]any{"author": ada, "harness": "claude"}, "retracted": false,
+		}
+		e.init()
+		e.draft("a", "Do it.", s1, c1)
+		e.decide("standing\n", "a/v1")
+		e.claims.NoShow = older
+		e.retract(s1, "2026-12-14T10:00:00Z", "A third report disagrees.")
+		out := e.inOK("stale")
+		if older {
+			has(t, out, s1+" was withdrawn. The reason isn't available", "The skill a/v1")
+			has(t, e.inOK("show", "a"), "Who recorded the synthesis isn't known")
+			continue
+		}
+		inOrder(t, out, s1+" was withdrawn on 2026-12-14 10:00 UTC: A third report disagrees.", "It said: The two reports agree.", "The skill a/v1 rests on that synthesis.")
+		e.retract(c1, "2026-12-14T11:00:00Z", "Also gone.")
+		has(t, e.inOK("stale"), "The skill a/v1 rests on those reasons.")
+		has(t, e.inOK("show", "a"), "Synthesis recorded by "+ada+" with claude", "Claim recorded by "+ada+" with claude")
+		if got := e.looked(); len(got) == 0 || got[0] != "practice [show "+s1+" --json]" {
+			t.Errorf("particulars was run as %q", got)
+		}
+	}
+}
+
 func TestTheClaimIsInAnotherWorkspace(t *testing.T) {
 	e := approved(t, "a", claim(99), c1)
 	has(t, e.inOK("stale"), "No reason was found withdrawn.", "1 reason couldn't be checked: particulars has no such claim in its workspace.")
@@ -258,11 +287,11 @@ func TestARedactedClaimIsUnavailable(t *testing.T) {
 func TestOnlyClaimIdsAreLookedUp(t *testing.T) {
 	e := newEnv(t)
 	e.init()
-	for i, ref := range []string{"https://example.com/claim", "--help", "clm_nonsense", c1 + "x", "$(touch x)", strings.ToUpper(c1)} {
+	for i, ref := range []string{"https://example.com/claim", "--help", "clm_nonsense", c1 + "x", "$(touch x)", strings.ToUpper(c1), "syn_nonsense", "syn_" + c1[4:] + "x", "par_" + c1[4:]} {
 		e.inOK("draft", e.source("s"+string(rune('a'+i)), "x"), "--rests-on="+ref, "--rests-on="+c1, "--no-episodes")
 		e.tick()
 	}
-	has(t, e.inOK("stale", "--all"), "6 reasons couldn't be checked: it isn't a particulars claim id")
+	has(t, e.inOK("stale", "--all"), "9 reasons couldn't be checked: it isn't a particulars claim or synthesis id")
 	if got := e.looked(); len(got) != 1 || got[0] != "practice [show "+c1+" --json]" {
 		t.Errorf("particulars was run as %q", got) // once, and from the workspace
 	}

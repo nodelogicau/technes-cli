@@ -168,9 +168,9 @@ func reasonsText(reasons []claims.Reason) string {
 		}
 		switch {
 		case r.RecordedBy != nil && practice.Who(*r.RecordedBy) != "":
-			fmt.Fprintf(&b, "  Claim recorded by %s on %s\n", practice.Who(*r.RecordedBy), practice.When(r.RecordedAt))
+			fmt.Fprintf(&b, "  %s recorded by %s on %s\n", capital(claims.Kind(r.Ref)), practice.Who(*r.RecordedBy), practice.When(r.RecordedAt))
 		case r.Status == claims.Stands || r.Status == claims.Withdrawn:
-			b.WriteString("  Who recorded the claim isn't known: the installed particulars doesn't give it.\n")
+			fmt.Fprintf(&b, "  Who recorded the %s isn't known: the installed particulars doesn't give it.\n", claims.Kind(r.Ref))
 		}
 	}
 	return b.String()
@@ -310,4 +310,12 @@ func validateText(r *validate.Report) string {
 	}
 	fmt.Fprintf(&b, "%s %s: %d breaches, %d warnings\n", r.Kind, verdict, breaches, len(r.Findings)-breaches)
 	return practice.Visible(b.String())
+}
+
+// capital puts a word's first letter in upper case.
+func capital(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
 }

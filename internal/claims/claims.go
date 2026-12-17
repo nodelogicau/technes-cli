@@ -56,9 +56,9 @@ type Withdrawal struct {
 	Missing string `json:"reason_unavailable,omitempty"`
 }
 
-// claimID is the exact form of a particulars claim id. Nothing else is passed
-// to a command.
-var claimID = regexp.MustCompile(`^clm_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+// claimID is the exact form of a particulars claim or synthesis id. Nothing
+// else is passed to a command.
+var claimID = regexp.MustCompile(`^(clm|syn)_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
 // Timeout is how long one lookup may take.
 const Timeout = 10 * time.Second
@@ -97,6 +97,14 @@ func New(root, claims string) (*Lookup, error) {
 	return l, nil
 }
 
+// Kind is "synthesis" for a synthesis id, and "claim" for anything else.
+func Kind(ref string) string {
+	if strings.HasPrefix(ref, "syn_") {
+		return "synthesis"
+	}
+	return "claim"
+}
+
 // Reason says what is known of a reference.
 func (l *Lookup) Reason(ref string) Reason {
 	if r, ok := l.resolved[ref]; ok {
@@ -132,7 +140,7 @@ type shown struct {
 
 func (l *Lookup) look(ref string) Reason {
 	if !claimID.MatchString(ref) {
-		return unresolved("it isn't a particulars claim id, and only those are looked up")
+		return unresolved("it isn't a particulars claim or synthesis id, and only those are looked up")
 	}
 	if l.sticky != "" {
 		return unresolved("%s", l.sticky)

@@ -115,9 +115,13 @@ func (s StaleVersion) Text() string {
 	for _, r := range s.Withdrawn {
 		Withdrawal(&b, r)
 	}
-	those := "that claim"
+	those := "that " + claims.Kind(s.Withdrawn[0].Ref)
 	if len(s.Withdrawn) > 1 {
-		those = "those claims"
+		those = "those reasons"
+		plural := map[string]string{"claim": "those claims", "synthesis": "those syntheses"}
+		if k := claims.Kind(s.Withdrawn[0].Ref); allOf(s.Withdrawn, k) {
+			those = plural[k]
+		}
 	}
 	fmt.Fprintf(&b, "The skill %s rests on %s. ", Short(s.Skill), those)
 	switch {
@@ -187,4 +191,14 @@ func (r *Report) Text() string {
 	}
 	b.WriteString(r.Unchecked.Text())
 	return b.String()
+}
+
+// allOf reports whether every reason is of kind k.
+func allOf(rs []claims.Reason, k string) bool {
+	for _, r := range rs {
+		if claims.Kind(r.Ref) != k {
+			return false
+		}
+	}
+	return true
 }
