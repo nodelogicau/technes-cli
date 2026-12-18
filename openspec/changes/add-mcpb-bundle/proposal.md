@@ -35,7 +35,11 @@ no token and no hosted store.
   bundle is complete and its macOS binary is universal.
 - **README** gains a "Claude Desktop" section.
 
-Nothing changes in what the server serves or how.
+- **`technes serve` treats an unfilled claims setting as blank.** Desktop
+  leaves the placeholder `${user_config.claims}` in the arguments when the
+  setting is blank, so `serve` treats exactly that value as no `--claims`.
+
+Nothing else changes in what the server serves or how.
 
 ## Capabilities
 
@@ -51,8 +55,8 @@ Nothing changes in what the server serves or how.
 
 ### Modified Capabilities
 
-None. `technes serve --mcp`, `--workspace` and `--claims` already behave as
-the bundle needs: a blank `--claims` is the same as not giving it.
+None. How `serve` reads a blank claims setting is specified in `mcp-bundle`,
+because only the bundle produces it.
 
 ## Impact
 
@@ -66,6 +70,7 @@ the bundle needs: a blank `--claims` is the same as not giving it.
     bundle hook, and `extra_files` for the release and the checksums;
   - `Makefile` gains `bundle`;
   - `.github/workflows/ci.yml` gains a `bundle` job on macOS.
+- **Code:** `internal/cli/serve.go`, for the unfilled claims setting.
 - **Docs:** README.
 - **Elsewhere:** none. The Homebrew cask and `install.sh` are unchanged,
   because the per-arch archives are unaffected.

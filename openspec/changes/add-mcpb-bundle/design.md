@@ -73,10 +73,16 @@ scripts the same means a fix found in one can be applied to all.
   `particulars` workspace that holds the claims. Left blank, `particulars`
   finds it from the technes workspace.
 
-technes already treats `--claims ""` as not given, so no code changes if
-Desktop passes a blank optional setting as an empty argument. The siblings'
-optional `author` setting relies on the same behaviour. Task 3.3 checks it in
-Desktop.
+A blank optional setting doesn't arrive as an empty argument. On 2026-12-18 the
+running episodes, intentions and particulars extensions, whose optional
+`author` was blank, had each been given an unfilled `${…}` placeholder as
+`--author`. So `technes serve` treats a `--claims` of exactly
+`${user_config.claims}` as not given, as it already does an empty one. Otherwise
+it would be taken as a folder, and every reason would go unchecked even where
+`particulars` could find the claims. Only that exact value is matched, and only
+by `serve`: a wrong folder is still reported as one. A test ties the value to
+the manifest. Task 3.3 confirmed it on 2026-12-19: with the setting blank,
+Desktop started technes with `--claims` `${user_config.claims}`.
 
 *Alternative:* no claims setting, relying on `particulars` finding the
 claims. That works when the person's `.dkf` pointer or layout lets

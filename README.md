@@ -41,8 +41,9 @@ RUN wget -qO- https://raw.githubusercontent.com/nodelogicau/technes-cli/main/ins
 ```
 
 Each [release](https://github.com/nodelogicau/technes-cli/releases) also has an
-archive for darwin, linux and windows on amd64 and arm64, with a
-`checksums.txt` of their SHA-256 sums. The binaries are not signed or
+archive for darwin, linux and windows on amd64 and arm64, a Claude Desktop
+extension, `technes-<version>.mcpb` (see [Claude Desktop](#claude-desktop)), and
+a `checksums.txt` of their SHA-256 sums. The binaries are not signed or
 notarised: if macOS refuses to run one, clear its quarantine flag with
 `xattr -d com.apple.quarantine technes`. From source, `go install ./cmd/technes`.
 
@@ -210,6 +211,30 @@ The instructions and the `skill` tool's index are worked out when a session
 starts, from the same report. The tools answer as things are when they are
 called.
 
+### Claude Desktop
+
+Each release also has `technes-<version>.mcpb`, a Claude Desktop extension that
+bundles the server for macOS (a universal binary) and Windows (x64). Open the
+file with Claude Desktop, and it asks for two settings:
+- **technes workspace**, required: the folder containing `technes.yaml`, or a
+  `.technes` pointer to one. A folder that is neither stops the server, exit 5.
+- **Claims workspace**, optional: the `particulars` workspace that holds the
+  claims your skills rest on. Left blank, `particulars` finds it from the
+  technes workspace, as `serve --mcp` does without `--claims`.
+
+The extension runs `technes serve --mcp` with those settings and lists its three
+tools, `skill`, `staleness` and `show`. Desktop's clients don't use the Skills
+extension or the server's instructions, so the model reaches your skills through
+the `skill` tool: its description lists them and marks any that rest on a
+withdrawn reason. Nothing it serves writes, and there is no `--trial` setting:
+Desktop gets standing practice only.
+
+Withdrawn reasons are looked up with the `particulars` command, which must be on
+the PATH Desktop gives the server. On macOS Desktop passes your login shell's
+PATH. Where `particulars` isn't found, every reason is counted as unchecked and
+none as withdrawn, and the skills are still served. Build a bundle locally with
+`make bundle`.
+
 ### Over HTTP
 
 ```
@@ -300,7 +325,7 @@ The technes README decides what the profile requires, not this tool.
 
 ## Development
 
-`make test`, `make lint` and `make cross`. The tests use a copy of the declared
+`make test`, `make lint`, `make cross` and `make bundle`. The tests use a copy of the declared
 README and specs in `internal/validate/testdata/profile`, which came from technes
 under CC0.
 
@@ -310,7 +335,7 @@ the `skills` package are copied from `episodes-cli`, which copied them from
 `intentions-cli`. This is the family's fourth copy, and a shared module is due.
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the
-archives with GoReleaser, publishes the release and updates the Homebrew cask.
+archives and the Desktop bundle with GoReleaser, publishes the release and updates the Homebrew cask.
 `goreleaser release --snapshot --clean --skip=publish` tries it locally.
 
 ## License

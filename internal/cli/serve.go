@@ -21,6 +21,10 @@ import (
 	"github.com/nodelogicau/technes-cli/internal/mcp"
 )
 
+// blankClaims is what Claude Desktop gives as --claims when the bundle's claims
+// setting is left blank: the placeholder in bundle/manifest.json.tmpl, unfilled.
+const blankClaims = "${user_config.claims}"
+
 func (a *app) serveCmd() *cobra.Command {
 	var useMCP, useAPI, trial bool
 	var httpAddr, tokenFile string
@@ -59,6 +63,9 @@ loopback. A technes-cli extension, not part of technes/0.1.
   TECHNES_HTTP_TOKEN=... technes serve --mcp --api --http :8080 --workspace /data`,
 		Args: cobra.NoArgs,
 		RunE: run(func([]string) error {
+			if a.claims == blankClaims {
+				a.claims = ""
+			}
 			if !useMCP && !useAPI {
 				return apperr.Usage("serve needs --mcp or --api")
 			}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -240,6 +241,30 @@ func TestNothingIsStale(t *testing.T) {
 	e := approved(t, "a", c1, claim(98), claim(99))
 	text := e.connect().InitializeResult().Instructions
 	inOrder(t, text, "No reason of a skill served here was found withdrawn", "2 reasons couldn't be checked")
+}
+
+// Claude Desktop leaves the bundle's placeholder in place of a blank setting.
+func TestABlankClaimsSetting(t *testing.T) {
+	manifest := read(t, filepath.Join("..", "..", "bundle", "manifest.json.tmpl"))
+	has(t, manifest, `"--claims", "`+blankClaims+`"`)
+	lookups := func(env string, args ...string) []string {
+		e := approved(t, "a", c1)
+		e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+		if env != "" {
+			e.vars["TECHNES_CLAIMS"] = env
+		}
+		before := len(e.looked())
+		has(t, e.connect(args...).InitializeResult().Instructions, c1+" was withdrawn")
+		return e.looked()[before:]
+	}
+	for _, env := range []string{"", t.TempDir()} {
+		want := lookups(env)
+		for _, blank := range []string{"", blankClaims} {
+			if got := lookups(env, "--claims", blank); !slices.Equal(got, want) {
+				t.Errorf("TECHNES_CLAIMS=%q --claims %q looked up %q, not %q", env, blank, got, want)
+			}
+		}
+	}
 }
 
 func TestTheToolsReadAndDontWrite(t *testing.T) {
