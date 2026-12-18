@@ -130,6 +130,8 @@ None of that needs an act.
 
 Before you rely on a skill from the workspace, run `technes stale`, unless the
 technes MCP server's instructions already gave you the report this session.
+Without the MCP Skills extension, load a served skill with the server's `skill`
+tool, whose description lists the skills and marks those that are stale.
 
 When a reason is withdrawn, your next message to the person opens with it: what
 was withdrawn and why, which skill rests on it, which of its reasons still
