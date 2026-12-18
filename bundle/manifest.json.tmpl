@@ -1,0 +1,50 @@
+{
+  "manifest_version": "0.3",
+  "name": "technes",
+  "display_name": "technes — standing skills, with their reasons",
+  "version": "__VERSION__",
+  "description": "Serve a person's standing skills from a technes workspace, each with the reasons it rests on, and say when one of those reasons was withdrawn. Read-only; skills are approved by the person, through the technes CLI.",
+  "long_description": "technes keeps Agent Skills with the claims they rest on and a record of who decided that each is how things are done. This extension runs the technes MCP server bound to one workspace folder, and serves its standing skills: the skill tool's description lists them, marks any that rest on a withdrawn reason, and loads a skill's SKILL.md or one of its files. staleness reports the skills whose reasons were withdrawn, and show gives one skill's reasons and history. Nothing here writes: the model can't make, approve or retire a skill. Withdrawn reasons are looked up with the particulars command, which must be on the PATH Claude Desktop gives the server; without it every reason is reported as unchecked, and the skills are still served.",
+  "author": { "name": "NodeLogic", "url": "https://github.com/nodelogicau" },
+  "homepage": "https://github.com/nodelogicau/technes-cli",
+  "documentation": "https://github.com/nodelogicau/technes-cli#claude-desktop",
+  "license": "MIT",
+  "icon": "icon.png",
+  "keywords": ["technes", "skills", "agent skills", "memory", "procedural memory", "provenance"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/darwin/technes",
+    "mcp_config": {
+      "command": "${__dirname}/server/darwin/technes",
+      "args": ["serve", "--mcp", "--workspace", "${user_config.workspace}", "--claims", "${user_config.claims}"],
+      "env": {},
+      "platform_overrides": {
+        "darwin": { "command": "${__dirname}/server/darwin/technes" },
+        "win32":  { "command": "${__dirname}/server/win32/technes.exe" }
+      }
+    }
+  },
+  "tools": [
+    { "name": "skill", "description": "Load a standing skill, or one of its files; the description lists the skills and marks those that are stale" },
+    { "name": "staleness", "description": "The skills that rest on a withdrawn reason, with the reason and who approved the skill" },
+    { "name": "show", "description": "One skill or version: the claims it rests on, who recorded each, and who decided about it" }
+  ],
+  "user_config": {
+    "workspace": {
+      "type": "directory",
+      "title": "technes workspace",
+      "description": "Folder containing technes.yaml, or a .technes pointer to one. Create one with `technes init <folder>` (installer: https://github.com/nodelogicau/technes-cli#install).",
+      "required": true
+    },
+    "claims": {
+      "type": "directory",
+      "title": "Claims workspace (optional)",
+      "description": "The particulars workspace that holds the claims your skills rest on. Leave blank to let particulars find it from the technes workspace.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"]
+  }
+}

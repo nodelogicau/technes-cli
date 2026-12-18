@@ -32,7 +32,7 @@ The manifest SHALL declare two settings:
 - `user_config.workspace`: type `directory`, required, described as the folder containing `technes.yaml` or a `.technes` pointer;
 - `user_config.claims`: type `directory`, optional, default empty, described as the `particulars` workspace that holds the claims.
 
-A blank `claims` SHALL be treated as unset: claims are then looked up as `technes serve --mcp` looks them up without `--claims`.
+A blank `claims` SHALL be treated as unset, whether it reaches `technes serve` as an empty `--claims` or as the unfilled placeholder `${user_config.claims}`: claims are then looked up as `technes serve --mcp` looks them up without `--claims`.
 
 #### Scenario: A folder that isn't a workspace
 - **WHEN** the person picks a folder with no `technes.yaml` and no `.technes` pointer
@@ -41,6 +41,10 @@ A blank `claims` SHALL be treated as unset: claims are then looked up as `techne
 #### Scenario: No claims folder
 - **WHEN** the claims setting is left blank
 - **THEN** the server starts, and claims are looked up through `particulars` from the technes workspace, as they are with no `--claims`
+
+#### Scenario: An unfilled placeholder
+- **WHEN** `technes serve --mcp` is given `--claims` with the literal value `${user_config.claims}`
+- **THEN** claims are looked up exactly as they are with no `--claims`, including through `TECHNES_CLAIMS` when it is set
 
 ### Requirement: Documented Desktop install
 The README SHALL have a "Claude Desktop" section. It SHALL say:

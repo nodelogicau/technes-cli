@@ -1,4 +1,4 @@
-# Origin: nodelogicau/episodes-cli Makefile @ 93ae1917f4db (binary and module renamed; no bundle yet)
+# Origin: nodelogicau/episodes-cli Makefile @ 93ae1917f4db (binary and module renamed)
 BINARY  := technes
 MODULE  := github.com/nodelogicau/technes-cli
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -7,7 +7,7 @@ DIST    := dist
 
 export CGO_ENABLED := 0
 
-.PHONY: all build test fmt vet lint tidy cross clean
+.PHONY: all build test fmt vet lint tidy cross bundle clean
 
 all: build
 
@@ -38,6 +38,10 @@ cross:
 		echo "  $$out"; \
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$out ./cmd/technes || exit 1; \
 	done
+
+# Claude Desktop extension (.mcpb) from the cross-compiled binaries.
+bundle: cross
+	sh scripts/build-bundle.sh $(VERSION) $(DIST)
 
 clean:
 	rm -rf $(DIST)

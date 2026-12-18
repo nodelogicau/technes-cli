@@ -1,5 +1,4 @@
-# Origin: nodelogicau/episodes-cli .goreleaser.yaml @ 45b4a06 (renamed; no
-# universal binary or Desktop bundle yet)
+# Origin: nodelogicau/episodes-cli .goreleaser.yaml @ 45b4a06 (renamed)
 version: 2
 
 project_name: technes
@@ -26,6 +25,16 @@ builds:
       - amd64
       - arm64
 
+# Darwin universal binary for the Desktop bundle (MCPB platform overrides are
+# keyed by OS, not arch). The per-arch archives are unaffected.
+universal_binaries:
+  - id: technes-universal
+    ids: [technes]
+    replace: false
+    name_template: technes
+    hooks:
+      post: sh scripts/build-bundle.sh {{ .Version }} dist
+
 archives:
   - id: default
     formats: [tar.gz]
@@ -40,6 +49,8 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: dist/*.mcpb
 
 # Homebrew cask (macOS and Linux), published to the same tap as particulars,
 # intentions and episodes.
@@ -68,3 +79,7 @@ homebrew_casks:
           run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ "{{staged_path}}" }}/technes"]
         end
       end
+
+release:
+  extra_files:
+    - glob: dist/*.mcpb
