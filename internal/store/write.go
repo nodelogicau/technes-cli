@@ -106,8 +106,6 @@ func Draft(root string, now func() time.Time, r DraftRequest) (*Written, error) 
 	if err != nil {
 		return nil, err
 	}
-	files = append(files, validate.File{Path: Marker, Data: encodeReasons(r, supersedes), Mode: 0o644})
-
 	if err := sweep(root); err != nil {
 		return nil, err
 	}
@@ -116,25 +114,100 @@ func Draft(root string, now func() time.Time, r DraftRequest) (*Written, error) 
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	dir := filepath.Join(stage, "v", name)
-	for _, f := range files {
-		p := filepath.Join(dir, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	dir, digest, err := assemble(stage, name, files, r, supersedes)
+	if err != nil {
+		return nil, err
+	}
+	return write(w, at, fmt.Sprintf("%s/v%d/%s", name, n, name), digest, dir, "drafted", r.Source)
+}
+
+// A Previewed is the version that Draft would write now.
+type Previewed struct {
+	Skill      string // its skill path
+	Digest     string
+	Supersedes string // the version before it, or empty
+	Breaches   []validate.Finding
+	Warnings   []validate.Finding
+}
+
+// Preview puts the next version together in the system's temporary directory and
+// checks it as Draft would. It leaves nothing in the workspace. What Draft would
+// refuse for a breach is given with its breaches, and any other refusal is an
+// error, as it is from Draft.
+func Preview(root string, now func() time.Time, r DraftRequest) (*Previewed, error) {
+	files, name, err := readDraft(root, r.Dir)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := Lock(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	at := now()
+	w, err := validate.Open(root, at, nil)
+	if err != nil {
+		return nil, err
+	}
+	n, supersedes, err := next(w, name)
+	if err != nil {
+		return nil, err
+	}
+	stage, err := os.MkdirTemp("", "technes-preview-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(stage) }()
+	dir, digest, err := assemble(stage, name, files, r, supersedes)
+	if err != nil {
+		return nil, err
+	}
+	out := &Previewed{Skill: fmt.Sprintf("%s/v%d/%s", name, n, name), Digest: digest, Supersedes: supersedes}
+	p, err := propose(w, at, out.Skill, digest, dir, "drafted", r.Source)
+	if err != nil {
+		return nil, err
+	}
+	out.Breaches, out.Warnings = p.breaches, p.Warnings
+	if len(p.breaches) == 0 {
+		if err := p.effective(); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(p, f.Data, 0o644|f.Mode.Perm()&0o111); err != nil {
-			return nil, err
-		}
+	}
+	return out, nil
+}
+
+// assemble puts a version together under stage, its technes.yaml included, and
+// gives its directory and its digest.
+func assemble(stage, name string, files []validate.File, r DraftRequest, supersedes string) (dir, digest string, err error) {
+	files = append(files, validate.File{Path: Marker, Data: encodeReasons(r, supersedes), Mode: 0o644})
+	dir = filepath.Join(stage, "v", name)
+	if err := WriteFiles(dir, files); err != nil {
+		return "", "", err
 	}
 	// What was written is what the act names, whatever was read.
 	staged, problems, _, err := validate.Files(dir)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 	if len(problems) > 0 {
-		return nil, apperr.Refused("the skill can't be a version: %s", strings.Join(problems, "; "))
+		return "", "", apperr.Refused("the skill can't be a version: %s", strings.Join(problems, "; "))
 	}
-	return write(w, at, fmt.Sprintf("%s/v%d/%s", name, n, name), validate.Digest(staged), dir, "drafted", r.Source)
+	return dir, validate.Digest(staged), nil
+}
+
+// WriteFiles writes a version's files under a directory. Of a file's mode it
+// keeps only whether the file can be run.
+func WriteFiles(dir string, files []validate.File) error {
+	for _, f := range files {
+		p := filepath.Join(dir, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(p, f.Data, 0o644|f.Mode.Perm()&0o111); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // readDraft reads the skill to draft, and refuses one that can't be copied as it
@@ -264,9 +337,19 @@ func sweep(root string) error {
 	return err
 }
 
-// write checks an act, and the version in stage when there is one, and only then
-// puts them in place. The caller holds the lock.
-func write(w *validate.Workspace, at time.Time, skill, digest, stage, standing string, by Source) (*Written, error) {
+// A proposal is an act, with the version it is about when that is new, as the
+// validator reads the workspace with them in place.
+type proposal struct {
+	Written
+	skill, id, file string
+	data            []byte
+	after           *validate.Workspace
+	breaches        []validate.Finding
+}
+
+// propose makes an act and checks it, and the version in stage when there is
+// one, without writing either.
+func propose(w *validate.Workspace, at time.Time, skill, digest, stage, standing string, by Source) (*proposal, error) {
 	id, minted := mint(w.Index, at)
 	month := minted.Format("2006-01")
 	if file := sealedBy(w.Index, month); file != "" {
@@ -279,37 +362,59 @@ func write(w *validate.Workspace, at time.Time, skill, digest, stage, standing s
 	if err != nil {
 		return nil, err
 	}
-	out := &Written{Version: after.Find(skill)}
-	var breaches []string
+	out := &proposal{Written: Written{Version: after.Find(skill)}, skill: skill, id: id, file: file, data: data, after: after}
 	for _, f := range after.Report.Findings {
 		switch {
 		case f.File != file && (stage == "" || !strings.HasPrefix(f.File+"/", "skills/"+skill+"/")):
 		case f.Level == validate.Breach:
-			breaches = append(breaches, fmt.Sprintf("%s: %s [%s]", strings.TrimPrefix(f.File, "skills/"+skill+"/"), f.Message, f.Section))
+			out.breaches = append(out.breaches, f)
 		default:
 			out.Warnings = append(out.Warnings, f)
 		}
 	}
-	if len(breaches) > 0 {
-		return nil, apperr.Refused("nothing was written, because it would not be valid:\n%s", strings.Join(breaches, "\n"))
+	return out, nil
+}
+
+// effective refuses an act that would change nothing, and finds it among the
+// version's.
+func (p *proposal) effective() error {
+	if p.Version == nil {
+		return apperr.Refused("nothing was written, because %s would not be a version", p.skill)
 	}
-	if out.Version == nil {
-		return nil, apperr.Refused("nothing was written, because %s would not be a version", skill)
-	}
-	for _, a := range out.Version.Acts {
-		if a.ID == id {
-			out.Act = a
+	for _, a := range p.Version.Acts {
+		if a.ID == p.id {
+			p.Act = a
 		}
 	}
 	switch {
-	case out.Act == nil:
-		return nil, apperr.Refused("nothing was written, because the act would not be about %s", skill)
-	case out.Act.Ignored != "":
-		return nil, apperr.Refused("nothing was written, because the act would have no effect: %s", out.Act.Ignored)
-	case out.Version.Latest != out.Act:
-		return nil, apperr.Refused("nothing was written, because the act would have no effect: %s has a later one, %s at %s; check this computer's clock", out.Version.Short(), out.Version.Latest.ID, out.Version.Latest.Timestamp)
+	case p.Act == nil:
+		return apperr.Refused("nothing was written, because the act would not be about %s", p.skill)
+	case p.Act.Ignored != "":
+		return apperr.Refused("nothing was written, because the act would have no effect: %s", p.Act.Ignored)
+	case p.Version.Latest != p.Act:
+		return apperr.Refused("nothing was written, because the act would have no effect: %s has a later one, %s at %s; check this computer's clock", p.Version.Short(), p.Version.Latest.ID, p.Version.Latest.Timestamp)
 	}
-	index, err := buildIndex(after)
+	return nil
+}
+
+// write checks an act, and the version in stage when there is one, and only then
+// puts them in place. The caller holds the lock.
+func write(w *validate.Workspace, at time.Time, skill, digest, stage, standing string, by Source) (*Written, error) {
+	p, err := propose(w, at, skill, digest, stage, standing, by)
+	if err != nil {
+		return nil, err
+	}
+	if len(p.breaches) > 0 {
+		var breaches []string
+		for _, f := range p.breaches {
+			breaches = append(breaches, fmt.Sprintf("%s: %s [%s]", strings.TrimPrefix(f.File, "skills/"+skill+"/"), f.Message, f.Section))
+		}
+		return nil, apperr.Refused("nothing was written, because it would not be valid:\n%s", strings.Join(breaches, "\n"))
+	}
+	if err := p.effective(); err != nil {
+		return nil, err
+	}
+	index, err := buildIndex(p.after)
 	if err != nil {
 		return nil, apperr.Refused("nothing was written, because %w", err)
 	}
@@ -325,16 +430,16 @@ func write(w *validate.Workspace, at time.Time, skill, digest, stage, standing s
 		}
 		stage = final
 	}
-	if err := writeFile(filepath.Join(w.Root, filepath.FromSlash(file)), data); err != nil {
+	if err := writeFile(filepath.Join(w.Root, filepath.FromSlash(p.file)), p.data); err != nil {
 		if stage != "" {
 			err = errors.Join(err, os.RemoveAll(stage))
 		}
 		return nil, err
 	}
-	if out.Index, err = writeIndex(w.Root, index); err != nil {
-		return nil, fmt.Errorf("%s is written, and the index is not up to date; run technes index: %w", file, err)
+	if p.Index, err = writeIndex(w.Root, index); err != nil {
+		return nil, fmt.Errorf("%s is written, and the index is not up to date; run technes index: %w", p.file, err)
 	}
-	return out, nil
+	return &p.Written, nil
 }
 
 // sealedBy gives a file that seals a month, or nothing. By a clock that is slow

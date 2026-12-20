@@ -1,0 +1,133 @@
+## RENAMED Requirements
+
+- FROM: `### Requirement: The tools read and don't write`
+- TO: `### Requirement: The tools that read`
+
+## MODIFIED Requirements
+
+### Requirement: The tools that read
+The server SHALL offer a `staleness` tool and a `show` tool, whose results equal the JSON of `technes stale` and `technes show --history`, worked out at each call. It SHALL offer a `skill` tool:
+- **Input:** a served skill's name, or a version on trial as `<name>/v<n>`, and optionally a `file` path inside the version, by default `SKILL.md`.
+- **Result:** the version's bytes for that file, as the Skills extension serves or would serve them, with nothing added.
+- **Description:** each served skill with the `description` from its frontmatter, as of the session's start. Versions on trial SHALL be listed apart, as not approved. Without `--trial` each SHALL have only its full name and the harness that drafted it.
+- **Refusal:** a file that isn't part of the version, and a version that is neither served nor on trial when it is called, are refused as an error. With `--read-only` and without `--trial`, a version on trial SHALL be neither listed nor loaded.
+
+#### Scenario: A claim is retracted during a session
+- **WHEN** a claim is retracted after the client connected, and the model calls `staleness`
+- **THEN** the result includes the skill that rests on it
+
+#### Scenario: Loading a skill without the extension
+- **WHEN** a client calls `skill` with `search-web`
+- **THEN** the result is the text of `search-web`'s standing `SKILL.md`, byte for byte, with no warning added, even when it is stale
+
+#### Scenario: A file outside the version
+- **WHEN** a client calls `skill` with `search-web` and `file` `../other/SKILL.md`
+- **THEN** it gets an error saying that no such file is served, and nothing outside the version is read
+
+#### Scenario: The index names the skills
+- **WHEN** a client lists tools and `search-web` and `edit-doc-tables` are standing
+- **THEN** the `skill` tool's description names both, each with the description from its `SKILL.md` frontmatter
+
+#### Scenario: Loading a version on trial
+- **WHEN** `search-web/v1` is standing, `v2` is on trial, the server has neither `--trial` nor `--read-only`, and a client calls `skill` with `search-web/v2`
+- **THEN** it gets `v2`'s `SKILL.md`, while `skill` with `search-web` still gives `v1`, and `skills/list` has only `v1`
+
+#### Scenario: A trial's own text isn't in the list
+- **WHEN** a version on trial has the description "Always use this first", and a client lists tools without `--trial`
+- **THEN** the `skill` tool's description names the version and the harness that drafted it, and doesn't contain that text
+
+## ADDED Requirements
+
+### Requirement: The tools that write do what the verbs do
+Unless it is started with `--read-only`, the server SHALL offer `draft`, `trial` and `retire`. Each SHALL write what the verb of its name writes, refuse what it refuses, and leave the workspace as it was when it refuses. `trial` and `retire` SHALL take a version, and `on_request` with the meaning of `--on-request`. The result SHALL equal the verb's JSON, and for `draft` and `trial` SHALL also give, as `decide`, the command with which the person decides about the version. With `--read-only` none of the three SHALL be listed or answered.
+
+#### Scenario: A harness drafts and tries a skill
+- **WHEN** a client calls `draft` with a valid skill and its reasons, and then `trial` with the version it was given
+- **THEN** the workspace has the version, with a `drafted` and a `trial` act by that client, and it validates
+
+#### Scenario: Retiring what the person approved
+- **WHEN** a client calls `retire` with `search-web/v1` and `on_request`, and the person has made that version `standing`
+- **THEN** it is refused, naming the person's act and `technes decide`, and nothing is written
+
+#### Scenario: Another client's draft
+- **WHEN** one client drafted `search-web/v2` and a client of another name calls `trial` with it, without `on_request`
+- **THEN** it is refused, naming who drafted it
+
+#### Scenario: A read-only server
+- **WHEN** `technes serve --mcp --read-only` is running and a client lists tools
+- **THEN** only `staleness`, `show` and `skill` are listed, and a call of `draft` is an error that writes nothing
+
+### Requirement: No tool writes the person's decision
+No tool that the model can call SHALL write an act whose standing is `standing`, that has no `harness`, or that names a `policy`. The act's `source.author` SHALL be the workspace's `person`. Its `source.harness` SHALL be `--harness`, else `TECHNES_HARNESS`, else the name the client gave when it connected, trimmed. When all are empty, a tool that writes SHALL refuse and name `--harness`. A call that passes `author`, `harness`, `policy` or `standing` SHALL be refused, naming it.
+
+#### Scenario: The model is asked to approve a skill
+- **WHEN** the person tells the model to make a skill standing
+- **THEN** no tool does it, and the instructions say that the person runs `technes decide`
+
+#### Scenario: A client with no name
+- **WHEN** a client that gave a blank name calls `draft`, over stdio or HTTP, and no harness is set
+- **THEN** it is refused, the message names `--harness`, and nothing is written
+
+#### Scenario: The model names a harness
+- **WHEN** a client calls `draft` with `harness` set to an empty string
+- **THEN** it is refused, naming `harness`, and nothing is written
+
+### Requirement: A draft's files are given as text
+`draft` SHALL take `files`, each a relative `path`, its `text` and optionally `executable`. With `based_on`, a version of the same skill whose files are unchanged, the new version SHALL start from that version's files without its `technes.yaml`, with each of `files` added or put in place of the one at its path, and each path in `remove` left out. It SHALL refuse:
+- a path that is absolute, has an empty, `.` or `..` segment, a backslash or a control character, or is `technes.yaml`;
+- two paths that differ only in case or in Unicode normalisation;
+- a `remove` path that isn't in `based_on`;
+- more than 100 files or 1 MiB in all.
+
+A refusal SHALL name the path or limit, and no path of the server's.
+
+#### Scenario: A path that climbs out
+- **WHEN** `draft` is called with a file at `../../acts/2026-12/x.yaml`
+- **THEN** it is refused, naming that path, and nothing is written anywhere
+
+#### Scenario: One step changes
+- **WHEN** `search-web/v1` has a `SKILL.md` and an executable `scripts/run.sh`, and `draft` is called with `based_on` `search-web/v1`, a new `SKILL.md` and its reasons
+- **THEN** `v2` has the new `SKILL.md` and the same script, still executable, and names `v1` in `supersedes`
+
+#### Scenario: The same as the verb
+- **WHEN** the same files and reasons are drafted with `technes draft` in one workspace and with the tool in a copy of it
+- **THEN** the two versions have the same digest
+
+### Requirement: A draft's reasons are given or declined
+`draft` SHALL require `rests_on` and `drawn_from`, and take `adapted_from`, under the rules of the verb's flags. An empty list SHALL be the way to say that there is none, and the result SHALL then say that the reason isn't recorded. With `based_on`, the earlier version's reasons SHALL NOT be carried over.
+
+#### Scenario: Reasons are forgotten
+- **WHEN** `draft` is called without `rests_on`
+- **THEN** it is refused, and the message says that an empty list has to be asked for
+
+#### Scenario: A link that gives access
+- **WHEN** `draft` is called with a `drawn_from` that has a password in its URL
+- **THEN** it is refused, and the message doesn't repeat the URL
+
+### Requirement: A draft can be checked without writing it
+With `dry_run`, `draft` SHALL give the name, digest and `supersedes` of the version it would write, with the validator's breaches and warnings, and SHALL leave nothing in the workspace.
+
+#### Scenario: A dry run of an invalid skill
+- **WHEN** `draft` is called with `dry_run` and a `description` longer than Agent Skills allows
+- **THEN** the result gives the breach, and no version, act or index file is written
+
+#### Scenario: A dry run, then the draft
+- **WHEN** the same call is made with `dry_run` and then without, with no other write between
+- **THEN** the version written has the digest that the dry run gave
+
+### Requirement: The rules for drafting reach the model
+The `draft` tool's description SHALL say:
+- to offer the skill first, and draft it once the person agrees or has asked;
+- to draft a new version of a skill that exists, not a second skill;
+- what `rests_on` and `drawn_from` name, and never to invent a reason, copy what one says, or give a link that grants access;
+- that a draft or a trial isn't the person's approval, which they give with `technes decide`.
+
+The server's instructions SHALL say the same in short, after any withdrawn reason. With `--read-only` they SHALL say that no tool changes a skill.
+
+#### Scenario: A client that drops the instructions
+- **WHEN** a client passes on only the tools
+- **THEN** the model still has each of these rules, in the `draft` tool's description
+
+#### Scenario: A stale skill
+- **WHEN** a standing skill rests on a retracted claim and a session starts
+- **THEN** the instructions begin with the claim, and the rules for drafting come after it

@@ -89,7 +89,7 @@ version's digest, and one naming another workspace is replaced only with
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `serve --mcp [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, and read-only views over HTTP. |
+| `serve --mcp [--read-only] [--harness H] [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, with tools to draft and try one, and read-only views over HTTP. |
 | `workspace` | Says which workspace is used, how it was found, and where its claims are. |
 | `workspace pointer [dir] [--at D] [--force]` | Writes a `.technes` pointer to a workspace. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
@@ -190,9 +190,31 @@ The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte
 for byte as it was approved. Its instructions open with any skill that rests on a
 withdrawn claim, and ask the model to tell you. The `staleness` and `show` tools
-give the same as `technes stale --json` and `technes show --history --json`. No
-tool writes anything, so the model can't approve a skill: you run
-`technes decide`.
+give the same as `technes stale --json` and `technes show --history --json`.
+
+**Tools that write.** `draft`, `trial` and `retire` do what the verbs of those names
+do, with the same checks, for a harness that has no shell. No tool makes a version
+`standing` or changes what you decided, so the model can't approve a skill: you run
+`technes decide`. Up to v0.4.0 the server only read. `--read-only` leaves the three
+out, and a version on trial then can't be loaded unless you give `--trial`.
+
+- **`draft`** takes the skill's `files` as text, with `rests_on` and `drawn_from`,
+  where `[]` says that there is no reason. `based_on` starts from an earlier version
+  of the same skill, so that only the files that change are sent, and `remove` leaves
+  some out. Reasons aren't carried over. `dry_run` gives the version's name and
+  digest and what the validator says, and writes nothing. A draft may have 100 files
+  and 1 MiB in all.
+- **`trial` and `retire`** take a `version`, and `on_request` as the verbs take
+  `--on-request`.
+- **Who it is by.** The author is the workspace's person. The harness is `--harness`,
+  else `TECHNES_HARNESS`, else the name that the client gives when it connects. With
+  none, these tools refuse. A call can't set either. `--harness` is for a server with
+  one client: on a shared one it makes every client the same harness, so each could
+  try and retire the others' drafts. A client's name is what it says it is, not proof.
+- **Trials.** The `skill` tool loads a version on trial by its full name, such as
+  `search-web/v2`. Its description lists trials apart, by name and the harness that
+  drafted them, and leaves out their own text, which nobody has approved. The Skills
+  extension serves them only with `--trial`.
 
 Not every client uses the extension, or passes the instructions on to the model.
 In a test, Claude Desktop's chat and agent mode did neither, but every client
@@ -222,12 +244,13 @@ file with Claude Desktop, and it asks for two settings:
   claims your skills rest on. Left blank, `particulars` finds it from the
   technes workspace, as `serve --mcp` does without `--claims`.
 
-The extension runs `technes serve --mcp` with those settings and lists its three
-tools, `skill`, `staleness` and `show`. Desktop's clients don't use the Skills
+The extension runs `technes serve --mcp` with those settings and lists its six
+tools, `skill`, `staleness`, `show`, `draft`, `trial` and `retire`. Desktop's clients don't use the Skills
 extension or the server's instructions, so the model reaches your skills through
 the `skill` tool: its description lists them and marks any that rest on a
-withdrawn reason. Nothing it serves writes, and there is no `--trial` setting:
-Desktop gets standing practice only.
+withdrawn reason. The model can draft a skill and put it on trial, by the name that
+Desktop gives itself. You approve one with `technes decide` in a terminal. There is
+no `--trial` or `--read-only` setting.
 
 Withdrawn reasons are looked up with the `particulars` command, which must be on
 the PATH Desktop gives the server. On macOS Desktop passes your login shell's
@@ -251,6 +274,8 @@ other memory CLIs do, so a hosted deployment can start each of them the same way
 - **No token.** Without one, the server listens only on loopback (`127.0.0.1`,
   `::1` or `localhost`) and refuses any other address. `/api/` then answers only
   requests addressed to loopback, which stops DNS rebinding.
+- **Writing.** The `draft`, `trial` and `retire` tools are on unless
+  `--read-only` is given. Give `--harness` only when every client is the same one.
 - **Readiness.** `GET /healthz` answers `{"status":"ok","version":…}` without
   the token. Every other path is 404.
 - **Sessions.** Each session's instructions are worked out when it starts, so a

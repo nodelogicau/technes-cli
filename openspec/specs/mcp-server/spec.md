@@ -1,7 +1,7 @@
 # MCP Server
 
 ## Purpose
-Serving skills that are standing practice to a harness with `technes serve --mcp`, telling the model about withdrawn reasons, and changing nothing.
+Serving skills that are standing practice to a harness with `technes serve --mcp`, telling the model about withdrawn reasons, and letting a harness draft and try a skill without ever writing the person's decision.
 
 ## Requirements
 

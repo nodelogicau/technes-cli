@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -66,9 +67,11 @@ type served struct {
 	name  string // as the skill tool takes it: the skill's name, or name/vN on trial
 	skill string // the version's path
 	trial bool
-	base  string // the URI's path, before a file
-	entry skillEntry
-	files map[string][]byte // by URI
+	// drafter is the harness that drafted a version on trial.
+	drafter string
+	base    string // the URI's path, before a file
+	entry   skillEntry
+	files   map[string][]byte // by URI
 }
 
 // skills reads what is served now.
@@ -82,8 +85,27 @@ func (s *Server) skills() ([]*served, error) {
 
 // skillsIn gives what is served from a workspace as it was read.
 func (s *Server) skillsIn(w *validate.Workspace) ([]*served, error) {
+	return serveAll(w, s.versions(w))
+}
+
+// loadable gives what the skill tool loads: what is served, and each version on
+// trial unless the server is read-only. The extension lists a trial only with
+// Trial, because a host loads what it lists as an ordinary skill.
+func (s *Server) loadable(w *validate.Workspace) ([]*served, error) {
+	versions := s.versions(w)
+	if !s.o.ReadOnly {
+		for _, v := range w.Versions {
+			if v.Is("trial") && !slices.Contains(versions, v) {
+				versions = append(versions, v)
+			}
+		}
+	}
+	return serveAll(w, versions)
+}
+
+func serveAll(w *validate.Workspace, versions []*validate.Version) ([]*served, error) {
 	var out []*served
-	for _, v := range s.versions(w) {
+	for _, v := range versions {
 		sk, err := serve(w, v)
 		if err == errNotServed {
 			continue
@@ -107,7 +129,7 @@ func serve(w *validate.Workspace, v *validate.Version) (*served, error) {
 	}
 	sk := &served{name: v.Name(), skill: v.Skill, base: "standing/" + v.Name(), files: map[string][]byte{}}
 	if v.Is("trial") {
-		sk.name, sk.trial, sk.base = v.Short(), true, v.Skill
+		sk.name, sk.trial, sk.drafter, sk.base = v.Short(), true, drafter(v), v.Skill
 	}
 	sk.entry.URI = uri(sk.base, "SKILL.md")
 	for _, f := range files {
@@ -205,13 +227,17 @@ func (s *Server) list() (sdk.Result, error) {
 	return res, nil
 }
 
-// load answers the skill tool: the bytes resources/read gives for the file, with
-// nothing added.
+// load answers the skill tool: the bytes resources/read gives for the file, or
+// would give with Trial, with nothing added.
 func (s *Server) load(in skillInput) *sdk.CallToolResult {
 	refuse := func(format string, args ...any) *sdk.CallToolResult {
 		return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: fmt.Sprintf(format, args...)}}}
 	}
-	skills, err := s.skills()
+	w, err := validate.Open(s.o.Root, s.o.Now(), nil)
+	if err != nil {
+		return refuse("runtime: %v", err)
+	}
+	skills, err := s.loadable(w)
 	if err != nil {
 		return refuse("runtime: %v", err)
 	}

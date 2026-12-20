@@ -80,7 +80,7 @@ assert m["user_config"]["workspace"]["type"] == "directory" and m["user_config"]
 claims = m["user_config"]["claims"]
 assert claims["type"] == "directory" and not claims["required"] and claims["default"] == ""
 assert m["server"]["mcp_config"]["args"] == ["serve", "--mcp", "--workspace", "${user_config.workspace}", "--claims", "${user_config.claims}"]
-assert sorted(t["name"] for t in m["tools"]) == ["show", "skill", "staleness"]
+assert sorted(t["name"] for t in m["tools"]) == ["draft", "retire", "show", "skill", "staleness", "trial"]
 EOF
 
 rm -f "$OUT"

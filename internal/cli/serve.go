@@ -26,14 +26,14 @@ import (
 const blankClaims = "${user_config.claims}"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP, useAPI, trial bool
-	var httpAddr, tokenFile string
+	var useMCP, useAPI, trial, readOnly bool
+	var httpAddr, tokenFile, harness string
 	cmd := &cobra.Command{
-		Use:   "serve [--mcp] [--api] [--trial] [--http ADDR [--http-token-file F]]",
-		Short: "Serve the standing skills to an MCP client, and report withdrawn reasons",
+		Use:   "serve [--mcp [--read-only] [--harness H]] [--api] [--trial] [--http ADDR [--http-token-file F]]",
+		Short: "Serve the standing skills to an MCP client, report withdrawn reasons, and let a harness draft",
 		Long: `With --mcp, serves the workspace to an MCP client, over standard input and
-output, or over Streamable HTTP with --http, and writes nothing to it. --mcp or
---api is required, as it is for serve in particulars, intentions and episodes.
+output, or over Streamable HTTP with --http. --mcp or --api is required, as it is
+for serve in particulars, intentions and episodes.
 
 The newest standing version of each skill is served through the MCP Skills
 extension, at skill://standing/<name>/SKILL.md, byte for byte as it was approved.
@@ -42,7 +42,15 @@ worked out when each session starts. The staleness and show tools give the JSON
 of technes stale and technes show --history, worked out when they are called.
 For a client without the extension, the skill tool gives a served skill's files,
 and its description lists the skills, the stale ones marked; resources/list has
-each served SKILL.md. No tool approves a skill: that is technes decide.
+each served SKILL.md.
+
+The draft, trial and retire tools do what the verbs of those names do, for a
+harness that has no shell. --read-only leaves them out. The author of what they
+write is the workspace's person, and the harness is --harness, else
+$TECHNES_HARNESS, else the name that the client gives; with none they refuse.
+--harness is for a server with one client: on a shared one it makes every client
+the same harness. The skill tool also loads a version on trial, by its full name.
+No tool approves a skill: that is technes decide.
 
 HTTP: --http ADDR (host:port; ":8080" means every interface) serves MCP at /mcp.
 Each request must carry "Authorization: Bearer <token>", the token read from
@@ -72,6 +80,9 @@ loopback. A technes-cli extension, not part of technes/0.1.
 			if useAPI && httpAddr == "" {
 				return apperr.Usage("--api needs --http")
 			}
+			if readOnly && !useMCP {
+				return apperr.Usage("--read-only needs --mcp")
+			}
 			if tokenFile != "" && httpAddr == "" {
 				return apperr.Usage("--http-token-file needs --http")
 			}
@@ -95,7 +106,10 @@ loopback. A technes-cli extension, not part of technes/0.1.
 			if _, _, err := claims.Parse(a.claimsDir()); err != nil {
 				return err
 			}
-			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Token: a.Getenv(claims.EnvToken), Trial: trial, Version: version, Now: a.Now}
+			if harness = strings.TrimSpace(harness); harness == "" {
+				harness = strings.TrimSpace(a.Getenv(envHarness))
+			}
+			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Token: a.Getenv(claims.EnvToken), Trial: trial, Version: version, Now: a.Now, ReadOnly: readOnly, Harness: harness}
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 			if httpAddr == "" {
@@ -115,6 +129,8 @@ loopback. A technes-cli extension, not part of technes/0.1.
 	cmd.Flags().BoolVar(&useMCP, "mcp", false, "serve over the Model Context Protocol: on standard input and output, or over HTTP with --http")
 	cmd.Flags().BoolVar(&useAPI, "api", false, "serve the read-only REST views under /api/v1/ (needs --http)")
 	cmd.Flags().BoolVar(&trial, "trial", false, "also serve the versions on trial, at their own paths")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "leave out the tools that write: draft, trial and retire (needs --mcp)")
+	cmd.Flags().StringVar(&harness, "harness", "", "the harness that the tools' acts are by, for a server with one client (default: $"+envHarness+", else the name the client gives)")
 	cmd.Flags().StringVar(&httpAddr, "http", "", "serve over HTTP at host:port instead of standard input and output")
 	cmd.Flags().StringVar(&tokenFile, "http-token-file", "", "a file holding the bearer token for --http (default: $"+EnvHTTPToken+")")
 	a.claimsFlag(cmd)
