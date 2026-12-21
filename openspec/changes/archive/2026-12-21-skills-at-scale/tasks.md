@@ -25,6 +25,6 @@
   - Done on 2026-12-21 with `claude -p` 2.1.353: asked "What's on today?", it loaded `day-view-without-resolve`, which wasn't named to it.
 - [x] 4.2 With more skills than fit in the list, record whether the model uses `query` to find one that isn't listed
   - Done on 2026-12-21 with `claude -p` and 60 made-up skills: asked when to water orchids, it called `query` "orchids watering plants", loaded `water-orchids`, which wasn't listed, and followed it.
-- [ ] 4.3 Record which extensions the installed Claude Code and Claude Desktop declare
+- [x] 4.3 Record which extensions the installed Claude Code and Claude Desktop declare
   - Claude Code 2.1.353, on 2026-12-21: an interactive session declares `io.modelcontextprotocol/skills` on `skills/list` only, and listed all 60 skills. `claude -p` never declares it.
-  - Claude Desktop: not recorded yet. Its logs don't show what it declares.
+  - Claude Desktop 19.39161.4, on 2026-12-21, with a wrapper that logged each request: it connects twice, as `claude-ai` and as `local-agent-mode-<extension's display name>`. Both send `initialize` with protocol 2025-11-25 and declare only `io.modelcontextprotocol/ui`. Neither declares the Skills extension or asked for `skills/list`.
