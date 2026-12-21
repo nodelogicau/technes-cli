@@ -14,8 +14,8 @@ The manifest SHALL describe the server as follows:
 - `mcp_config.command` SHALL point at the bundled binary through `${__dirname}`, with `platform_overrides`;
 - `args` SHALL be `serve --mcp --workspace ${user_config.workspace} --claims ${user_config.claims}`;
 - `compatibility.platforms` SHALL list `darwin` and `win32`;
-- `tools` SHALL list `skill`, `staleness`, `show`, `draft`, `trial` and `retire`, and no other tool;
-- its descriptions SHALL say that the model can draft and try a skill, and that only the person approves one, through the `technes` CLI.
+- `tools` SHALL list `skill`, `staleness`, `show`, `draft`, `trial`, `retire` and `decide_ask`, and no other tool;
+- its descriptions SHALL say that the model can draft and try a skill, and that only the person approves one, through the `technes` CLI or in the view that `decide_ask` shows.
 
 A bundle whose macOS binary isn't universal SHALL NOT be produced.
 
@@ -32,7 +32,7 @@ A bundle whose macOS binary isn't universal SHALL NOT be produced.
 - **THEN** it exits non-zero and writes no bundle
 
 #### Scenario: The manifest and the server agree
-- **WHEN** the server is started with the manifest's `args` and a client lists its tools
+- **WHEN** the server is started with the manifest's `args` and a client that doesn't declare MCP Apps lists its tools
 - **THEN** they are the tools that the manifest lists
 
 ### Requirement: User configuration
