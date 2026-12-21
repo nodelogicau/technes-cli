@@ -2,9 +2,7 @@
 
 ## Purpose
 The Claude Desktop extension, `technes-<version>.mcpb`, attached to every release: its contents and manifest, the workspace and claims settings it asks for, how a blank setting is treated, and how the README documents installing it.
-
 ## Requirements
-
 ### Requirement: Desktop extension bundle
 Each release SHALL attach `technes-<version>.mcpb`. It SHALL be a zip that contains:
 - `manifest.json`, with `manifest_version` `0.3`, `name` `technes`, and `version` equal to the release;
@@ -16,7 +14,8 @@ The manifest SHALL describe the server as follows:
 - `mcp_config.command` SHALL point at the bundled binary through `${__dirname}`, with `platform_overrides`;
 - `args` SHALL be `serve --mcp --workspace ${user_config.workspace} --claims ${user_config.claims}`;
 - `compatibility.platforms` SHALL list `darwin` and `win32`;
-- `tools` SHALL list `skill`, `staleness` and `show`, and no other tool.
+- `tools` SHALL list `skill`, `staleness`, `show`, `draft`, `trial` and `retire`, and no other tool;
+- its descriptions SHALL say that the model can draft and try a skill, and that only the person approves one, through the `technes` CLI.
 
 A bundle whose macOS binary isn't universal SHALL NOT be produced.
 
@@ -31,6 +30,10 @@ A bundle whose macOS binary isn't universal SHALL NOT be produced.
 #### Scenario: A single-architecture macOS binary
 - **WHEN** the bundle script is given a darwin binary that isn't universal
 - **THEN** it exits non-zero and writes no bundle
+
+#### Scenario: The manifest and the server agree
+- **WHEN** the server is started with the manifest's `args` and a client lists its tools
+- **THEN** they are the tools that the manifest lists
 
 ### Requirement: User configuration
 The manifest SHALL declare two settings:
@@ -62,3 +65,4 @@ The README SHALL have a "Claude Desktop" section. It SHALL say:
 #### Scenario: Following the README
 - **WHEN** a person opens `technes-<version>.mcpb` with Claude Desktop and picks their workspace as the README says
 - **THEN** the model lists their standing skills from the `skill` tool's description, and can load one
+

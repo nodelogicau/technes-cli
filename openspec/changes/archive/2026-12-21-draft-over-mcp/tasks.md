@@ -32,5 +32,7 @@
 
 - [x] 6.1 README (the verb table, *In Claude Code*, *Claude Desktop*, *Over HTTP*), `serve`'s help, the package comment in `internal/mcp`, and the Purpose of the `mcp-server` spec, which says that it changes nothing.
 - [x] 6.2 The bundle's manifest, and the `technes` skill with its installed copy.
-- [ ] 6.3 By hand: draft, try and load a skill from Claude Desktop, and record the client name that it and claude.ai send.
+- [x] 6.3 By hand: draft, try and load a skill from Claude Desktop, and record the client name that it and claude.ai send.
+  - Done on 2026-12-21 in Claude Desktop: four skills drafted, and `deposit-outcome-on-retire` tried. Desktop sent the client name `local-agent-mode-technes — standing skills, with their reasons`, which names the extension rather than Desktop, and is recorded as the harness of each draft.
+  - claude.ai wasn't checked: no hosted server was tried, so whether it sends a client name is still open.
 - [x] 6.4 `go vet`, `go test ./...`, golangci-lint, `make cross`, `make bundle`, and `openspec validate draft-over-mcp --strict`.
