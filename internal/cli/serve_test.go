@@ -479,3 +479,107 @@ func TestServingNeedsMCP(t *testing.T) {
 		t.Errorf("serve --mcp --json: %+v", r)
 	}
 }
+
+// listedSkills gives the list of skills in the instructions: from the line that
+// opens it to the end of its last line.
+func listedSkills(t *testing.T, text string) string {
+	t.Helper()
+	at := strings.Index(text, "These skills are standing practice")
+	if at < 0 {
+		t.Fatalf("no list of skills:\n%s", text)
+	}
+	list := text[at:]
+	for _, end := range []string{"\nNo reason of a skill", "\n\nThis server has"} {
+		if i := strings.Index(list, end); i >= 0 {
+			list = list[:i]
+		}
+	}
+	return list
+}
+
+func TestTheInstructionsNameTheSkills(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("plan-day", "Plans the day.", c1)
+	e.described("search-web", "Searches the web.", c2)
+	text := e.connect().InitializeResult().Instructions
+	if !strings.HasPrefix(text, "These skills are standing practice for ") {
+		t.Errorf("it doesn't begin with the skills:\n%s", text)
+	}
+	inOrder(t, text, "load it with the skill tool before you act", "\n- plan-day: Plans the day.", "\n- search-web: Searches the web.",
+		"No reason of a skill served here was found withdrawn", "The staleness tool", "Offer first")
+	hasNot(t, text, staleMarkText)
+}
+
+func TestTheInstructionsListAStaleSkillAfterItsReason(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("plan-day", "Plans the day.", c2)
+	e.described("search-web", "Searches the web.", c1)
+	e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+	text := e.connect().InitializeResult().Instructions
+	if !strings.HasPrefix(text, c1+" was withdrawn") {
+		t.Errorf("it doesn't begin with the reason:\n%s", text)
+	}
+	inOrder(t, text, "Before you rely on this skill", "These skills are standing practice", "\n- plan-day: Plans the day.",
+		"\n- search-web: "+staleMarkText+"Searches the web.", "The staleness tool")
+	hasNot(t, text, "- plan-day: "+staleMarkText)
+}
+
+func TestTheInstructionsWithManySkills(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	long := strings.Repeat("Plans a part of the day. ", 12)[:300]
+	var names []string
+	for i := range 40 {
+		names = append(names, fmt.Sprintf("plan-%02d", i))
+		e.described(names[i], long, claim(i+1))
+	}
+	list := listedSkills(t, e.connect().InitializeResult().Instructions)
+	described, named, ok := strings.Cut(list, "\nAlso standing, named here only")
+	if !ok {
+		t.Fatalf("no skill is named only:\n%s", list)
+	}
+	if n := len([]rune(described)); n > 2000 {
+		t.Errorf("the described part has %d characters", n)
+	}
+	has(t, named, "the skill tool's description gives each")
+	for _, name := range names {
+		if strings.Contains(described, "\n- "+name+": ") == strings.Contains(named, " "+name) {
+			t.Errorf("%s isn't named once", name)
+		}
+	}
+	for _, line := range strings.Split(described, "\n")[1:] {
+		if d := line[strings.Index(line, ": ")+2:]; len([]rune(d)) != 151 || !strings.HasSuffix(d, "…") {
+			t.Errorf("not clipped to 150 characters: %q", d)
+		}
+	}
+}
+
+func TestTheInstructionsLeaveOutATrial(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.described("search-web", "Searches the web.", c1)
+	e.draft("search-web", "Better.")
+	e.inOK("trial", "search-web/v2")
+	for _, args := range [][]string{nil, {"--trial"}} {
+		text := e.connect(args...).InitializeResult().Instructions
+		list := listedSkills(t, text)
+		has(t, list, "\n- search-web: Searches the web.")
+		hasNot(t, list, "search-web/v2", "Does it.")
+		if args != nil {
+			has(t, text, "versions on trial, which are not standing practice: search-web/v2")
+		}
+	}
+}
+
+func TestTheInstructionsWithNothingStanding(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.draft("search-web", "Better.")
+	text := e.connect().InitializeResult().Instructions
+	if !strings.HasPrefix(text, "No skill was standing practice for ") || !strings.Contains(text, "when this session started.") {
+		t.Errorf("%s", text)
+	}
+	hasNot(t, text, "These skills are standing practice")
+}

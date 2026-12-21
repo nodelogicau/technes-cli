@@ -42,4 +42,4 @@ Claude Desktop defers tools: at the start of a chat the model sees each tool's n
 
 ## Open Questions
 
-- Whether Claude Desktop passes a local extension's instructions to the model. Task 3.3 checks it by hand, and the README's advice depends on the answer.
+- ~~Whether Claude Desktop passes a local extension's instructions to the model.~~ It doesn't: checked by hand on 2026-12-21 (task 3.3). In Desktop the list doesn't reach the model, and the README's preference line is the way there.

@@ -189,7 +189,10 @@ in `particulars`, `intentions` and `episodes`, and `technes mcp` is an unknown v
 The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte
 for byte as it was approved. Its instructions open with any skill that rests on a
-withdrawn claim, and ask the model to tell you. The `staleness` and `show` tools
+withdrawn claim, and ask the model to tell you. Then they list the standing skills,
+each with its description clipped to 150 characters, and ask the model to load one
+that fits a request before it acts. Past 2,000 characters the rest are named only,
+so none is left out. Versions on trial aren't in the list. The `staleness` and `show` tools
 give the same as `technes stale --json` and `technes show --history --json`.
 
 **Tools that write.** `draft`, `trial` and `retire` do what the verbs of those names
@@ -218,7 +221,8 @@ out, and a version on trial then can't be loaded unless you give `--trial`.
 
 Not every client uses the extension, or passes the instructions on to the model.
 In a test, Claude Desktop's chat and agent mode did neither, but every client
-passed on the tools and their descriptions. So the server also offers:
+passed on the tools and their descriptions. Some clients show the model only a
+tool's name until it loads the tool. So the server also offers:
 - **A `skill` tool**, which gives a served skill's `SKILL.md`, or another of its
   files as `file`, byte for byte as `resources/read` gives it. Its description
   lists the skills served, each with the description from its frontmatter. A
@@ -249,8 +253,15 @@ tools, `skill`, `staleness`, `show`, `draft`, `trial` and `retire`. Desktop's cl
 extension or the server's instructions, so the model reaches your skills through
 the `skill` tool: its description lists them and marks any that rest on a
 withdrawn reason. The model can draft a skill and put it on trial, by the name that
-Desktop gives itself. You approve one with `technes decide` in a terminal. There is
-no `--trial` or `--read-only` setting.
+Desktop gives itself, which in December 2026 was `local-agent-mode-` followed by the
+extension's name. You approve one with `technes decide` in a terminal. There is no
+`--trial` or `--read-only` setting.
+
+Where Desktop shows the model only the tools' names until it loads one, nothing
+tells it which skills you have, and it uses one only when you ask. Add a line to
+your preferences in Claude's settings, such as: "At the start of a task, load the
+technes `skill` tool and follow any of my standing skills that fit." It names no
+skill, so it needn't change when your skills do.
 
 Withdrawn reasons are looked up with the `particulars` command, which must be on
 the PATH Desktop gives the server. On macOS Desktop passes your login shell's
