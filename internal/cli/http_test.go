@@ -46,6 +46,7 @@ type server struct {
 	stderr   *lockedBuffer
 	client   string
 	extended bool
+	views    bool
 }
 
 var listening = regexp.MustCompile(`at (127\.0\.0\.1:\d+)/mcp`)
@@ -105,7 +106,7 @@ func (a authorized) RoundTrip(r *http.Request) (*http.Response, error) {
 // connect starts an MCP session over HTTP with a token.
 func (s *server) connect(t *testing.T, token string) (*sdk.ClientSession, error) {
 	t.Helper()
-	c := sdk.NewClient(&sdk.Implementation{Name: s.client, Version: "1"}, declaring(s.extended))
+	c := sdk.NewClient(&sdk.Implementation{Name: s.client, Version: "1"}, declaring(s.extended, s.views))
 	cs, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
 		Endpoint: s.base + "/mcp", HTTPClient: &http.Client{Transport: authorized{token}},
 	}, nil)

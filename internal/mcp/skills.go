@@ -198,7 +198,11 @@ func (s *Server) registerSkills() error {
 	s.srv.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 			if _, ok := req.(*sdk.ListResourcesRequest); ok && method == "resources/list" {
-				return s.list()
+				res, err := s.list()
+				if err == nil && s.canShowView(req) {
+					res.Resources = append(res.Resources, decideView)
+				}
+				return res, err
 			}
 			r, ok := req.(*sdk.ReadResourceRequest)
 			if method != "resources/read" || !ok || r.Params == nil || !strings.HasPrefix(r.Params.URI, skillScheme) {
@@ -211,7 +215,7 @@ func (s *Server) registerSkills() error {
 }
 
 // list gives the SKILL.md of each version served now.
-func (s *Server) list() (sdk.Result, error) {
+func (s *Server) list() (*sdk.ListResourcesResult, error) {
 	skills, err := s.skills()
 	if err != nil {
 		return nil, err

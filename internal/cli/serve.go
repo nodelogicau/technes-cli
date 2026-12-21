@@ -26,10 +26,10 @@ import (
 const blankClaims = "${user_config.claims}"
 
 func (a *app) serveCmd() *cobra.Command {
-	var useMCP, useAPI, trial, readOnly bool
+	var useMCP, useAPI, trial, readOnly, noAsk bool
 	var httpAddr, tokenFile, harness string
 	cmd := &cobra.Command{
-		Use:   "serve [--mcp [--read-only] [--harness H]] [--api] [--trial] [--http ADDR [--http-token-file F]]",
+		Use:   "serve [--mcp [--read-only] [--no-ask] [--harness H]] [--api] [--trial] [--http ADDR [--http-token-file F]]",
 		Short: "Serve the standing skills to an MCP client, report withdrawn reasons, and let a harness draft",
 		Long: `With --mcp, serves the workspace to an MCP client, over standard input and
 output, or over Streamable HTTP with --http. --mcp or --api is required, as it is
@@ -51,7 +51,13 @@ write is the workspace's person, and the harness is --harness, else
 $TECHNES_HARNESS, else the name that the client gives; with none they refuse.
 --harness is for a server with one client: on a shared one it makes every client
 the same harness. The skill tool also loads a version on trial, by its full name.
-No tool approves a skill: that is technes decide.
+No tool that the model can call approves a skill: that is technes decide.
+
+decide_ask shows the person a view in the conversation, in a client on standard
+input and output that declares MCP Apps, and their click there is the same act as
+an answer to technes decide. The model isn't offered the tools that the view
+calls. Elsewhere decide_ask refuses, and names technes decide. --no-ask turns
+asking off for every client, and --read-only leaves these tools out.
 
 HTTP: --http ADDR (host:port; ":8080" means every interface) serves MCP at /mcp.
 Each request must carry "Authorization: Bearer <token>", the token read from
@@ -84,6 +90,9 @@ loopback. A technes-cli extension, not part of technes/0.1.
 			if readOnly && !useMCP {
 				return apperr.Usage("--read-only needs --mcp")
 			}
+			if noAsk && !useMCP {
+				return apperr.Usage("--no-ask needs --mcp")
+			}
 			if tokenFile != "" && httpAddr == "" {
 				return apperr.Usage("--http-token-file needs --http")
 			}
@@ -110,7 +119,7 @@ loopback. A technes-cli extension, not part of technes/0.1.
 			if harness = strings.TrimSpace(harness); harness == "" {
 				harness = strings.TrimSpace(a.Getenv(envHarness))
 			}
-			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Token: a.Getenv(claims.EnvToken), Trial: trial, Version: version, Now: a.Now, ReadOnly: readOnly, Harness: harness}
+			opts := mcp.Options{Root: root, Claims: a.claimsDir(), Token: a.Getenv(claims.EnvToken), Trial: trial, Version: version, Now: a.Now, ReadOnly: readOnly, Harness: harness, NoAsk: noAsk}
 			ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 			defer stop()
 			if httpAddr == "" {
@@ -130,7 +139,8 @@ loopback. A technes-cli extension, not part of technes/0.1.
 	cmd.Flags().BoolVar(&useMCP, "mcp", false, "serve over the Model Context Protocol: on standard input and output, or over HTTP with --http")
 	cmd.Flags().BoolVar(&useAPI, "api", false, "serve the read-only REST views under /api/v1/ (needs --http)")
 	cmd.Flags().BoolVar(&trial, "trial", false, "also serve the versions on trial, at their own paths")
-	cmd.Flags().BoolVar(&readOnly, "read-only", false, "leave out the tools that write: draft, trial and retire (needs --mcp)")
+	cmd.Flags().BoolVar(&readOnly, "read-only", false, "leave out the tools that write, draft, trial and retire, and decide_ask (needs --mcp)")
+	cmd.Flags().BoolVar(&noAsk, "no-ask", false, "never ask the person to decide through the client: decide_ask refuses, and names technes decide (needs --mcp)")
 	cmd.Flags().StringVar(&harness, "harness", "", "the harness that the tools' acts are by, for a server with one client (default: $"+envHarness+", else the name the client gives)")
 	cmd.Flags().StringVar(&httpAddr, "http", "", "serve over HTTP at host:port instead of standard input and output")
 	cmd.Flags().StringVar(&tokenFile, "http-token-file", "", "a file holding the bearer token for --http (default: $"+EnvHTTPToken+")")
@@ -140,6 +150,7 @@ loopback. A technes-cli extension, not part of technes/0.1.
 
 // serveHTTP serves MCP, the REST views or both on one listener until ctx ends.
 func (a *app) serveHTTP(ctx context.Context, opts mcp.Options, addr, token string, useMCP, useAPI bool) error {
+	opts.Remote = true
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
