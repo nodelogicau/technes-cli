@@ -2,9 +2,7 @@
 
 ## Purpose
 `technes skill show` and `technes skill install`: the embedded `technes` agent skill, what it teaches an agent about offering, reasons, decisions and withdrawn reasons, its harness presets, ownership markers and `--check`.
-
 ## Requirements
-
 ### Requirement: The skill is embedded in the binary
 The binary SHALL embed `skills/technes/SKILL.md` at build time. When rendered for output, the embedded text SHALL have its frontmatter `metadata.version` set to the binary version, without a leading `v`. Immediately after the frontmatter's closing `---`, it SHALL carry a marker line of the form `<!-- installed by technes <version>; regenerate with: technes skill install -->`. Apart from those two changes, the rendered text SHALL be byte-identical to the repository file. The frontmatter SHALL carry `name: technes`, a non-empty `description`, `license`, `compatibility` and `metadata.version`, and SHALL NOT declare a version of the technes profile, since the skill is not kept in a workspace.
 
@@ -165,3 +163,15 @@ The skill SHALL tell its reader:
 #### Scenario: A withdrawn reason during a task
 - **WHEN** a reader following the skill is about to use a skill and `technes stale` reports one of its two reasons withdrawn
 - **THEN** its next message to the person opens with the withdrawn reason and why, says the other still stands, and leaves the skill's standing as it is
+
+### Requirement: The skill covers a harness with no shell
+The skill SHALL tell its reader that where the `technes` command can't be run and a technes MCP server offers `draft`, `trial` and `retire`, it uses those, under the same rules. It SHALL say that the server sets the author and harness, and that the person still decides by running `technes decide`. Where the command can be run, the skill SHALL tell its reader to keep to one of the two in a session, because a version drafted under another harness name isn't its own.
+
+#### Scenario: Only the server is there
+- **WHEN** a reader following the skill has no shell, the server offers `draft`, and the person says "Make that a skill"
+- **THEN** it calls `draft` with the files and reasons, and asks the person to run `technes decide` for the version
+
+#### Scenario: Asked to approve through the server
+- **WHEN** the person says "Approve it" and the server has no tool that does
+- **THEN** it gives them the `technes decide` command, and calls no tool that writes
+
