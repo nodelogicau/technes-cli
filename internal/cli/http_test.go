@@ -39,12 +39,13 @@ func (l *lockedBuffer) String() string {
 
 // server is technes serve --mcp --api --http on a free loopback port.
 type server struct {
-	base   string
-	token  string
-	stop   context.CancelFunc
-	done   chan error
-	stderr *lockedBuffer
-	client string
+	base     string
+	token    string
+	stop     context.CancelFunc
+	done     chan error
+	stderr   *lockedBuffer
+	client   string
+	extended bool
 }
 
 var listening = regexp.MustCompile(`at (127\.0\.0\.1:\d+)/mcp`)
@@ -104,7 +105,7 @@ func (a authorized) RoundTrip(r *http.Request) (*http.Response, error) {
 // connect starts an MCP session over HTTP with a token.
 func (s *server) connect(t *testing.T, token string) (*sdk.ClientSession, error) {
 	t.Helper()
-	c := sdk.NewClient(&sdk.Implementation{Name: s.client, Version: "1"}, nil)
+	c := sdk.NewClient(&sdk.Implementation{Name: s.client, Version: "1"}, declaring(s.extended))
 	cs, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
 		Endpoint: s.base + "/mcp", HTTPClient: &http.Client{Transport: authorized{token}},
 	}, nil)

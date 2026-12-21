@@ -4,7 +4,7 @@
   "display_name": "technes — standing skills, with their reasons",
   "version": "__VERSION__",
   "description": "Serve a person's standing skills from a technes workspace, each with the reasons it rests on, and say when one of those reasons was withdrawn. The model can draft and try a skill; only the person approves one, through the technes CLI.",
-  "long_description": "technes keeps Agent Skills with the claims they rest on and a record of who decided that each is how things are done. This extension runs the technes MCP server bound to one workspace folder, and serves its standing skills: the skill tool's description lists them, marks any that rest on a withdrawn reason, and loads a skill's SKILL.md or one of its files. staleness reports the skills whose reasons were withdrawn, and show gives one skill's reasons and history. draft writes a skill's next version with its reasons, trial puts a version the model drafted on trial, and retire sets one aside. No tool approves a skill: only the person does, by running technes decide in a terminal. Withdrawn reasons are looked up with the particulars command, which must be on the PATH Claude Desktop gives the server; without it every reason is reported as unchecked, and the skills are still served.",
+  "long_description": "technes keeps Agent Skills with the claims they rest on and a record of who decided that each is how things are done. This extension runs the technes MCP server bound to one workspace folder, and serves its standing skills: the skill tool's description lists them, as many as fit, and marks any that rest on a withdrawn reason, and the tool finds skills by a query and loads a skill's SKILL.md or one of its files. staleness reports the skills whose reasons were withdrawn, and show gives one skill's reasons and history. draft writes a skill's next version with its reasons, trial puts a version the model drafted on trial, and retire sets one aside. No tool approves a skill: only the person does, by running technes decide in a terminal. Withdrawn reasons are looked up with the particulars command, which must be on the PATH Claude Desktop gives the server; without it every reason is reported as unchecked, and the skills are still served.",
   "author": { "name": "NodeLogic", "url": "https://github.com/nodelogicau" },
   "homepage": "https://github.com/nodelogicau/technes-cli",
   "documentation": "https://github.com/nodelogicau/technes-cli#claude-desktop",
@@ -25,7 +25,7 @@
     }
   },
   "tools": [
-    { "name": "skill", "description": "Load a standing skill, a version on trial, or one of its files; the description lists the skills and marks those that are stale" },
+    { "name": "skill", "description": "Load a standing skill, a version on trial, or one of its files, or find skills by a query; the description lists skills and marks those that are stale" },
     { "name": "staleness", "description": "The skills that rest on a withdrawn reason, with the reason and who approved the skill" },
     { "name": "show", "description": "One skill or version: the claims it rests on, who recorded each, and who decided about it" },
     { "name": "draft", "description": "Write a skill as the next version of its name, with its reasons; a draft isn't the person's approval" },

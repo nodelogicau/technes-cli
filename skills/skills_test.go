@@ -195,7 +195,7 @@ func TestSkillTeaches(t *testing.T) {
 		"no acts by hand":              "never\nwrite an act or a file under `acts/` by hand",
 		"standing isn't an order":      "Standing isn't an order to follow a skill that fails.",
 		"stale before relying":         "Before you rely on a skill from the workspace, run `technes stale`",
-		"the skill tool":               "load a served skill with the server's `skill`\ntool",
+		"the skill tool":               "find a served skill with the technes `skill`\ntool's `query`, and load it with `skill`",
 		"withdrawn first":              "your next message to the person opens with it",
 		"what still stands":            "which of its reasons still\nstand, and who approved the skill",
 		"leave it to them":             "Keeping, changing or retiring the skill is their decision",

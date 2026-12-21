@@ -189,10 +189,19 @@ in `particulars`, `intentions` and `episodes`, and `technes mcp` is an unknown v
 The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte
 for byte as it was approved. Its instructions open with any skill that rests on a
-withdrawn claim, and ask the model to tell you. Then they list the standing skills,
-each with its description clipped to 150 characters, and ask the model to load one
-that fits a request before it acts. Past 2,000 characters the rest are named only,
-so none is left out. Versions on trial aren't in the list. The `staleness` and `show` tools
+withdrawn claim, and ask the model to tell you. What follows depends on the client:
+- **One that declares the extension** (`io.modelcontextprotocol/skills`) lists the
+  skills itself, so the instructions and the `skill` tool's description only say so.
+  It has to declare it as it asks for them: an interactive Claude Code 2.1.353
+  session lists the skills through the extension, but declares it only then, so it
+  gets the list below too. `claude -p` doesn't use the extension.
+- **Any other** gets a list in the instructions: the standing skills, stale ones
+  first, each with its description clipped to 150 characters, and a request to load
+  one that fits before acting. The list is at most 2,000 characters. Past that it
+  says how many more there are, and to find them with the `skill` tool's `query`.
+  Versions on trial aren't in it.
+
+The `staleness` and `show` tools
 give the same as `technes stale --json` and `technes show --history --json`.
 
 **Tools that write.** `draft`, `trial` and `retire` do what the verbs of those names
@@ -225,10 +234,14 @@ passed on the tools and their descriptions. Some clients show the model only a
 tool's name until it loads the tool. So the server also offers:
 - **A `skill` tool**, which gives a served skill's `SKILL.md`, or another of its
   files as `file`, byte for byte as `resources/read` gives it. Its description
-  lists the skills served, each with the description from its frontmatter. A
-  skill that rests on a withdrawn reason is marked there, before its own
-  description, and pointed to `staleness`. A skill, version or file that isn't
-  served when the tool is called is refused.
+  lists the skills served, each with the description from its frontmatter, in at
+  most 2,000 characters. A skill that rests on a withdrawn reason comes first and is
+  marked there, before its own description, and pointed to `staleness`. A skill,
+  version or file that isn't served when the tool is called is refused.
+  With `query` in place of `skill`, it finds up to 10 served skills by the words of
+  their names and descriptions. A word in the name counts for more, "plan" finds
+  "planning", and words of fewer than three letters are ignored. It compares words,
+  not meanings.
 - **The `SKILL.md` of each served skill in `resources/list`**, for a client that
   offers resources to attach. The other files are read by URI, as the extension
   does.

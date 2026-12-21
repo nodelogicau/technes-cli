@@ -143,6 +143,8 @@ type env struct {
 	stdin    io.Reader
 	claims   claimStore
 	client   string // the name that an MCP client gives
+	extended bool   // whether it declares the Skills extension
+	protocol string // the version of the protocol it asks for, by default the latest
 }
 
 // newEnv has a workspace path that nothing is at yet, and a stand-in with three

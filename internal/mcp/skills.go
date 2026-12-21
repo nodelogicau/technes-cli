@@ -227,11 +227,21 @@ func (s *Server) list() (sdk.Result, error) {
 	return res, nil
 }
 
-// load answers the skill tool: the bytes resources/read gives for the file, or
-// would give with Trial, with nothing added.
+// load answers the skill tool: what a query finds, or the bytes resources/read
+// gives for the file, or would give with Trial, with nothing added.
 func (s *Server) load(in skillInput) *sdk.CallToolResult {
 	refuse := func(format string, args ...any) *sdk.CallToolResult {
 		return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: fmt.Sprintf(format, args...)}}}
+	}
+	switch {
+	case in.Skill != "" && in.Query != "":
+		return refuse("usage: give skill, to load one, or query, to find some, and not both")
+	case in.Query != "" && in.File != "":
+		return refuse("usage: file goes with skill, not with query")
+	case in.Query != "":
+		return s.find(in.Query)
+	case in.Skill == "":
+		return refuse("usage: give skill, the name of one to load, or query, words to find some by")
 	}
 	w, err := validate.Open(s.o.Root, s.o.Now(), nil)
 	if err != nil {
@@ -260,7 +270,7 @@ func (s *Server) load(in skillInput) *sdk.CallToolResult {
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.EmbeddedResource{
 			Resource: &sdk.ResourceContents{URI: u, MIMEType: mimeType(u, data), Blob: data}}}}
 	}
-	return refuse("not_found: no skill %s is served; this tool's description lists those that are", in.Skill)
+	return refuse("not_found: no skill %s is served; give query to find those that are", in.Skill)
 }
 
 func (s *Server) read(uri string) (sdk.Result, error) {

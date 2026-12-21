@@ -40,9 +40,10 @@ extension, at skill://standing/<name>/SKILL.md, byte for byte as it was approved
 The server's instructions open with any skill that rests on a withdrawn claim,
 worked out when each session starts. The staleness and show tools give the JSON
 of technes stale and technes show --history, worked out when they are called.
-For a client without the extension, the skill tool gives a served skill's files,
-and its description lists the skills, the stale ones marked; resources/list has
-each served SKILL.md.
+For a client that doesn't declare the extension, the instructions and the skill
+tool's description list the skills, the stale ones first and marked, in at most
+2,000 characters each. The skill tool gives a served skill's files, and finds
+skills by the words in a query; resources/list has each served SKILL.md.
 
 The draft, trial and retire tools do what the verbs of those names do, for a
 harness that has no shell. --read-only leaves them out. The author of what they
