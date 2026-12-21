@@ -7,7 +7,7 @@ A person's standing skills are named only in the `skill` tool's description, and
 - The server's instructions list each standing skill it serves, by name, with when to use it: the `description` the person approved, clipped shorter than in the `skill` tool's description. They ask the model to check the list when a task starts, and to load a skill that fits with the `skill` tool before it acts.
 - The list comes right after any withdrawn reasons, which stay first, and before everything else, so that a client that cuts the instructions short still passes it on. A stale skill is marked in it as it is in the `skill` tool's description.
 - The list is kept within a size limit. Past it, the remaining skills are listed by name only, and the model is pointed to the `skill` tool's description for the rest.
-- Versions on trial stay out of the list. The instructions still name them, as they do now, and with `--trial` the `skill` tool's description still gives their text.
+- Versions on trial stay out of the list. With `--trial`, the instructions still name them and the `skill` tool's description still gives their text, as now.
 - The `skill` tool's description is unchanged, for clients that drop the instructions.
 
 ## Capabilities
