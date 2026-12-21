@@ -216,7 +216,7 @@ func (s *Server) list() (sdk.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	res := &sdk.ListResourcesResult{Resources: []*sdk.Resource{}}
+	res := &sdk.ListResourcesResult{Cacheable: fresh(), Resources: []*sdk.Resource{}}
 	for _, sk := range skills {
 		title, _ := sk.entry.Frontmatter["name"].(string)
 		res.Resources = append(res.Resources, &sdk.Resource{

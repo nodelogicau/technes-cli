@@ -362,6 +362,11 @@ func TestAHostWithoutTheExtensionListsResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Protocol 2026-07-28 allows only these, and Claude Code refuses the list
+	// without one.
+	if list.CacheScope != "private" || list.TTLMs != 0 {
+		t.Errorf("cacheScope %q, ttlMs %d", list.CacheScope, list.TTLMs)
+	}
 	if len(list.Resources) != 1 {
 		t.Fatalf("%d resources", len(list.Resources))
 	}
