@@ -1,6 +1,6 @@
 ## Context
 
-`New` in `internal/mcp/server.go` works out the instructions and the `skill` tool's description once, when the server is made, and gives them to the SDK as fixed values. Every client gets the same text. The Skills extension is offered in the server's capabilities, and `skills/list` and `skills/get` are answered, and an interactive Claude Code 2.1.353 session uses `skills/list` (found while implementing this, task 4.3). It declares `io.modelcontextprotocol/skills` on that request only: its `server/discover` and `tools/list` declare only `io.modelcontextprotocol/tasks`, as every request of `claude -p` does. Claude Desktop hasn't been seen to use the extension. Both show the model a tool's name and not its description until the tool is loaded. Claude Code passes the instructions on, and Desktop doesn't.
+`New` in `internal/mcp/server.go` works out the instructions and the `skill` tool's description once, when the server is made, and gives them to the SDK as fixed values. Every client gets the same text. The Skills extension is offered in the server's capabilities, and `skills/list` and `skills/get` are answered, and an interactive Claude Code 2.1.353 session uses `skills/list` (found while implementing this, task 4.3). It declares `io.modelcontextprotocol/skills` on that request only: its `server/discover` and `tools/list` declare only `io.modelcontextprotocol/tasks`, as every request of `claude -p` does. Claude Desktop 19.39161.4 declares only `io.modelcontextprotocol/ui`, and never asked for `skills/list`. Both show the model a tool's name and not its description until the tool is loaded. Claude Code passes the instructions on, and Desktop doesn't.
 
 With the go-sdk v1.9.1, a request's `ClientCapabilities()` gives what the client declared. Under protocol 2026-07-28 that comes in every request's `_meta`. Under earlier versions it comes from the session's `initialize`. Receiving middleware already wraps the server's methods, in `registerSkills`.
 
@@ -46,4 +46,4 @@ Nothing to migrate. Clients get the new texts the next time a session starts, an
 
 ## Open Questions
 
-- Whether a later Claude Code declares the extension when it connects, and whether Claude Desktop declares it at all.
+- Whether a later Claude Code declares the extension when it connects, and whether a later Claude Desktop declares it at all.
