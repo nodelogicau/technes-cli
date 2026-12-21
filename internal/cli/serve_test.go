@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"reflect"
@@ -54,7 +55,7 @@ func (e *env) connect(args ...string) *sdk.ClientSession {
 		done <- Execute(append([]string{"serve", "--mcp", "--workspace", e.root}, args...), env)
 		_ = toClient.Close()
 	}()
-	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	c := sdk.NewClient(&sdk.Implementation{Name: e.client, Version: "1"}, nil)
 	for _, m := range []string{"skills/list", "skills/get"} {
 		if err := sdk.AddSendingCustomMethod[*skillsParams, *skillsResult](c, m); err != nil {
 			e.t.Fatal(err)
@@ -269,21 +270,22 @@ func TestABlankClaimsSetting(t *testing.T) {
 
 func TestTheToolsReadAndDontWrite(t *testing.T) {
 	e := approved(t, "a", c1)
-	cs := e.connect()
-	tools, err := cs.ListTools(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, tool := range tools.Tools {
-		names = append(names, tool.Name)
+	cs := e.connect("--read-only")
+	for name, tool := range tools(t, cs) {
 		if !tool.Annotations.ReadOnlyHint {
-			t.Errorf("%s isn't marked as reading only", tool.Name)
+			t.Errorf("%s isn't marked as reading only", name)
 		}
 	}
-	if slices.Sort(names); !slices.Equal(names, []string{"show", "skill", "staleness"}) {
+	if names := slices.Sorted(maps.Keys(tools(t, cs))); !slices.Equal(names, []string{"show", "skill", "staleness"}) {
 		t.Errorf("tools %v", names)
 	}
+	has(t, cs.InitializeResult().Instructions, "No tool here changes a skill")
+	hasNot(t, cs.InitializeResult().Instructions, "draft tool")
+	before := snapshot(t, e.root)
+	if _, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "draft", Arguments: drafting("a")}); err == nil {
+		t.Error("a read-only server answered draft")
+	}
+	same(t, before, snapshot(t, e.root))
 	has(t, cs.InitializeResult().Instructions, "running technes decide")
 
 	// A claim is retracted during the session.
@@ -441,9 +443,12 @@ func TestTheIndexNamesTheSkills(t *testing.T) {
 	e.described("edit-doc-tables", "Edits tables\n  in documents.", c2)
 	e.draft("search-web", "Better.")
 	e.inOK("trial", "search-web/v2")
-	text := index(t, e.connect())
+	text := index(t, e.connect("--read-only"))
 	inOrder(t, text, "standing practice for "+ada, "- edit-doc-tables: Edits tables in documents.", "- search-web: Searches the web.")
-	hasNot(t, text, "On trial", "search-web/v2")
+	hasNot(t, text, "n trial", "search-web/v2")
+	if got, isErr := load(t, e.connect("--read-only"), map[string]any{"skill": "search-web/v2"}); !isErr {
+		t.Errorf("a read-only server loaded a trial: %s", got)
+	}
 
 	cs := e.connect("--trial")
 	inOrder(t, index(t, cs), "- search-web: Searches the web.", "On trial, and not standing practice:", "- search-web/v2: Does it.")
@@ -457,11 +462,14 @@ func TestTheIndexNamesTheSkills(t *testing.T) {
 func TestServingNeedsMCP(t *testing.T) {
 	e := newEnv(t)
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{{"serve"}, {"serve", "--trial"}} {
+	for _, args := range [][]string{{"serve"}, {"serve", "--trial"}, {"serve", "--read-only"}} {
 		r := e.run(args...)
 		if r.exit != 2 || !strings.Contains(r.err, "--mcp") || !strings.Contains(r.err, "--api") || r.out != "" {
 			t.Errorf("%v: %+v", args, r)
 		}
+	}
+	if r := e.run("serve", "--api", "--http", "127.0.0.1:0", "--read-only"); r.exit != 2 || !strings.Contains(r.err, "--read-only needs --mcp") {
+		t.Errorf("--read-only without --mcp: %+v", r)
 	}
 	if r := e.run("mcp"); r.exit != 2 || !strings.Contains(r.err, `unknown command "mcp"`) {
 		t.Errorf("mcp: %+v", r)

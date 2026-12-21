@@ -1,7 +1,10 @@
 // Package mcp serves a person's standing skills over the Model Context Protocol,
 // through the MCP Skills extension and, for a client without it, a skill tool
 // and resources/list. It tells the model which of them rest on a withdrawn
-// reason. It writes nothing.
+// reason. Unless it is read-only, it also has tools with which a harness drafts
+// a skill, tries it and sets its own aside, as the verbs do. No tool writes the
+// person's decision: every act written here names a harness, and none makes a
+// version standing.
 package mcp
 
 import (
@@ -15,7 +18,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/nodelogicau/technes-cli/internal/apperr"
 	"github.com/nodelogicau/technes-cli/internal/practice"
 	"github.com/nodelogicau/technes-cli/internal/validate"
 )
@@ -28,6 +30,9 @@ type Options struct {
 	Trial   bool   // also serve the versions on trial
 	Version string // the tool's
 	Now     func() time.Time
+
+	ReadOnly bool   // leave out the tools that write
+	Harness  string // who acts are by; empty for the name each client gives
 }
 
 // A Server serves one workspace.
@@ -75,11 +80,14 @@ func New(o Options) (*Server, error) {
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in skillInput) (*sdk.CallToolResult, any, error) {
 		return s.load(in), nil, nil
 	})
+	if !o.ReadOnly {
+		s.registerWriting()
+	}
 	return s, nil
 }
 
 type skillInput struct {
-	Skill string `json:"skill" jsonschema:"a skill's name, as listed in this tool's description"`
+	Skill string `json:"skill" jsonschema:"a skill's name, as listed in this tool's description, or a version on trial as <name>/v<n>"`
 	File  string `json:"file,omitempty" jsonschema:"a path inside the skill, as SKILL.md refers to it (default SKILL.md)"`
 }
 
@@ -110,15 +118,19 @@ func (s *Server) answer(f func(*practice.Reader) (any, error)) *sdk.CallToolResu
 		v, err = f(r)
 	}
 	if err != nil {
-		e := apperr.Classify(err)
-		return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: e.ErrCode + ": " + e.Error()}}}
+		return refusal(err)
 	}
+	return result(v)
+}
+
+// result gives a value as the verbs write their JSON.
+func result(v any) *sdk.CallToolResult {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(v); err != nil {
-		return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: "runtime: " + err.Error()}}}
+		return refusal(err)
 	}
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: b.String()}}}
 }
@@ -136,7 +148,7 @@ func (s *Server) opening() (instructions, index string, err error) {
 	}
 	versions := s.versions(r.Workspace)
 	report := r.StaleAmong(versions)
-	served, err := s.skillsIn(r.Workspace)
+	served, err := s.loadable(r.Workspace)
 	if err != nil {
 		return "", "", err
 	}
@@ -180,7 +192,11 @@ func (s *Server) instructions(r *practice.Reader, versions []*validate.Version, 
 		fmt.Fprintf(&b, " It also has versions on trial, which are not standing practice: %s.", strings.Join(trial, ", "))
 	}
 	b.WriteString(" The staleness tool gives withdrawn reasons as they are now. The show tool says what a skill rests on and who decided about it: who recorded a reason and who approved the skill are different things.\n")
-	b.WriteString("No tool here changes a skill or its standing. If the person asks for a skill to be approved, kept or retired, say that they do it themselves, by running technes decide in a terminal.\n")
+	if s.o.ReadOnly {
+		b.WriteString("No tool here changes a skill or its standing. If the person asks for a skill to be approved, kept or retired, say that they do it themselves, by running technes decide in a terminal.\n")
+		return b.String()
+	}
+	b.WriteString("\nThe draft tool writes the next version of a skill. Offer first, and draft once the person agrees or if they have asked. If a skill for it exists, draft a new version of that one, not a second skill. Name in rests_on and drawn_from what it really rests on and was learned from: never invent a reason, copy what one says, or give a link that grants access. The trial and retire tools are for versions that you drafted. None of this is the person's approval, and no tool here gives it: if they ask for a skill to be approved, or for one they have decided about to be changed or retired, say that they do it themselves, by running technes decide in a terminal.\n")
 	return b.String()
 }
 
@@ -232,6 +248,9 @@ func (s *Server) index(r *practice.Reader, skills []*served, report *practice.Re
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Load a skill that is standing practice for %s, before you rely on it: give its name as skill, and file to read one of its other files (by default SKILL.md). What it gives is the file as the person approved it.", practice.Line(r.Person))
+	if !s.o.ReadOnly || s.o.Trial {
+		b.WriteString(" A version on trial is loaded by its full name, such as name/v2, and is as it was drafted: the person hasn't approved it.")
+	}
 	line := func(sk *served) {
 		b.WriteString("\n- " + sk.name + ": ")
 		if stale[sk.skill] {
@@ -256,7 +275,15 @@ func (s *Server) index(r *practice.Reader, skills []*served, report *practice.Re
 	default:
 		b.WriteString("\nNo skill was standing practice when this session started.")
 	}
-	if len(trial) > 0 {
+	switch {
+	case len(trial) > 0 && !s.o.Trial:
+		// A trial's own text stays out, because a model wrote it and nobody has
+		// approved it, and every session would begin with it.
+		b.WriteString("\nOn trial, and not approved:")
+		for _, sk := range trial {
+			b.WriteString("\n- " + sk.name + ", drafted by " + sk.drafter)
+		}
+	case len(trial) > 0:
 		b.WriteString("\nOn trial, and not standing practice:")
 		for _, sk := range trial {
 			line(sk)
@@ -269,9 +296,26 @@ func (s *Server) index(r *practice.Reader, skills []*served, report *practice.Re
 // describe gives a skill's description on one line, clipped.
 func describe(frontmatter map[string]any) string {
 	d, _ := frontmatter["description"].(string)
-	d = strings.Join(strings.Fields(d), " ")
-	if r := []rune(d); len(r) > maxDescription {
-		d = string(r[:maxDescription]) + "…"
+	return short(d, maxDescription)
+}
+
+// short gives text on one line, with at most so many characters.
+func short(s string, most int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > most {
+		s = string(r[:most]) + "…"
 	}
-	return d
+	return s
+}
+
+// maxHarness is the most characters of a harness's name in the index.
+const maxHarness = 60
+
+// drafter names the harness that drafted a version. A client chose the name, so
+// it is kept to one short line.
+func drafter(v *validate.Version) string {
+	if a := practice.First(v); a != nil && a.Harness != "" {
+		return short(practice.Line(a.Harness), maxHarness)
+	}
+	return "no named harness"
 }

@@ -2,7 +2,7 @@
 name: technes
 description: Keep a person's skills with their reasons in a technes workspace, using the `technes` CLI. Use when you notice a way of working worth keeping as a skill, when the person asks you to make, change or retire one, before you rely on a skill from their workspace, and when a reason a skill rests on was withdrawn. For how to write a good skill, use a skill-writing skill; this one is about keeping it, its reasons and who decided.
 license: MIT
-compatibility: Requires the `technes` binary on PATH and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
+compatibility: Requires the `technes` binary, or a technes MCP server, and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
 metadata:
   version: "dev"
 ---
@@ -110,6 +110,18 @@ You may `trial` or `retire` a version you drafted that the person hasn't
 decided about. For one that somebody else drafted, only when the person asks,
 and then with `--on-request`. When a write is refused, tell the person what it
 said. Don't look for another way to make it.
+
+## With no shell
+
+Where you can't run `technes` and a technes MCP server offers `draft`, `trial`
+and `retire`, use those, under the same rules. `draft` takes the files as text,
+and `[]` for `rests_on` or `drawn_from` when there is none. To change a skill,
+give `based_on` and only the files that change. The server sets the author and
+the harness. No tool approves a skill, so ask the person to run
+`technes decide <name>/v<n>`.
+
+Where you can run `technes`, keep to one of the two for a session: a version
+drafted under another harness name isn't yours.
 
 ## The person decides
 
