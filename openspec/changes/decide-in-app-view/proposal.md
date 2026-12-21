@@ -43,10 +43,12 @@ and show in the view what `decide` shows at the terminal.
 - **Where it applies:** `technes serve --mcp` over stdio, in a session whose client
   declared `io.modelcontextprotocol/ui` with `text/html;profile=mcp-app`.
   Elsewhere the three tools refuse and name `technes decide`. The app-only tools
-  are left out of `tools/list` for other sessions. `--no-ask` turns all of it off.
-- **The MCP server writes, but only the person's act.** *The tools read and don't
-  write* changes: the model still has no tool that writes, and the only write is
-  the person's answer in the view.
+  are left out of `tools/list` for other sessions. `--no-ask` turns all of it off, and
+  so does `--read-only`. Over HTTP it isn't offered.
+- **The server can write the person's act, but not for the model.** *No tool writes
+  the person's decision* changes: it still holds of every tool the model can call
+  (`draft`, `trial` and `retire` came with `draft-over-mcp`), and the one other write is the
+  person's answer in the view.
 - **Unchanged:** the format, `validate`, the acts that `decide` writes, and
   `draft`, `trial` and `retire`.
 
@@ -61,6 +63,8 @@ None.
 - `decisions`: a person may also decide in an app view, and what they are shown,
   there and at the terminal, follows the rules of the decision message.
 - `mcp-server`: the decision tools, the app-only tools and when they are offered.
+- `mcp-bundle`: the manifest lists `decide_ask`.
+- `skill-distribution`: the `technes` skill says when to call `decide_ask`.
 
 ## Impact
 
@@ -75,7 +79,7 @@ None.
 - **Copied from intentions-cli**, with origin headers: the capability check, the
   signed state, the `tools/list` filter and the view's postMessage code.
 - **Clients:** checked in Claude Desktop, local agent mode, over stdio. claude.ai
-  and remote connectors are not covered: `technes serve --mcp` has no HTTP transport.
+  and remote connectors are not covered: over HTTP the tools refuse.
 - **Docs:** the `technes` skill and its installed copy, README, `docs/`, the
   server's instructions.
 - **Other repos:** none. The `particulars show` verb this relies on is in

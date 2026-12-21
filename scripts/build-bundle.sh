@@ -83,7 +83,7 @@ assert m["user_config"]["workspace"]["type"] == "directory" and m["user_config"]
 claims = m["user_config"]["claims"]
 assert claims["type"] == "directory" and not claims["required"] and claims["default"] == ""
 assert m["server"]["mcp_config"]["args"] == ["serve", "--mcp", "--workspace", "${user_config.workspace}", "--claims", "${user_config.claims}"]
-assert sorted(t["name"] for t in m["tools"]) == ["draft", "retire", "show", "skill", "staleness", "trial"]
+assert sorted(t["name"] for t in m["tools"]) == ["decide_ask", "draft", "retire", "show", "skill", "staleness", "trial"]
 EOF
 
 # The packed binary must offer the tools its manifest lists: a stale binary under

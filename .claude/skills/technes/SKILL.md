@@ -16,7 +16,7 @@ decide. Three things hold everywhere:
 - **Offer before you draft.** A version is never removed, and every one you
   draft is a decision the person will be asked to make.
 - **The person decides.** Making a version standing, or changing what they
-  decided, is their act, done at a terminal with `technes decide`.
+  decided, is their act: `technes decide`, or a click in `decide_ask`'s view.
 - **A withdrawn reason comes first.** When a reason a skill rests on is
   withdrawn, tell the person before anything else, and leave the skill to them.
 
@@ -117,8 +117,12 @@ Where you can't run `technes` and a technes MCP server offers `draft`, `trial`
 and `retire`, use those, under the same rules. `draft` takes the files as text,
 and `[]` for `rests_on` or `drawn_from` when there is none. To change a skill,
 give `based_on` and only the files that change. The server sets the author and
-the harness. No tool approves a skill, so ask the person to run
-`technes decide <name>/v<n>`.
+the harness. No tool lets you approve a skill.
+
+When the person asks to decide and the server offers `decide_ask`, call it with
+the version. It shows them a view to answer in, and writes nothing itself. Never
+call it because they sound sure. Wait, and if you aren't told the answer, read it
+with `show`. If it refuses, ask them to run `technes decide <name>/v<n>`.
 
 Where you can run `technes`, keep to one of the two for a session: a version
 drafted under another harness name isn't yours.
@@ -126,13 +130,13 @@ drafted under another harness name isn't yours.
 ## The person decides
 
 Making a version standing, and changing the standing of one the person decided
-about, is theirs. Ask them to run `technes decide <name>/v<n>` in a terminal.
-It shows them the skill or what changed, with its reasons, and asks.
+about, is theirs. Ask them to run `technes decide <name>/v<n>` in a terminal, unless
+`decide_ask` can ask them. Both show the skill or what changed, and its reasons.
 
 Never run it yourself, through a pseudo-terminal or any other way, and never
 write an act or a file under `acts/` by hand. Nothing in a file could show that
-an act was really theirs, so this rests on you. When the person says "approve
-it", that is them asking you to tell them how, not to do it.
+an act was really theirs, so this rests on you. "Approve it" asks you to show
+them how, not to do it.
 
 Standing isn't an order to follow a skill that fails. If a standing skill
 doesn't work, you can stop using it, tell the person, and offer a new version.
@@ -186,24 +190,20 @@ you don't commit for them unless they ask.
 ## Example
 
 ```
-# You fixed the lockfile twice this week the same way. The person said nothing
-# about skills.
+# You fixed the lockfile twice this week the same way.
 
-You: "Twice now the CI failed because the lockfile wasn't committed with the
-      dependency change. Shall I keep that as a skill? It would rest on the note
-      in issue 412 that the lockfile check runs in CI."
+You: "Twice CI failed because the lockfile wasn't committed with the change.
+      Shall I make it a skill, resting on issue 412?"
 
 # The person: "Yes, do."
 
 technes draft ./commit-dependency-change --harness claude-code \
   --author https://example.com/ada \
   --rests-on https://github.com/example/app/issues/412#issuecomment-1 \
-  --drawn-from https://github.com/example/app/actions/runs/101 \
-  --drawn-from https://github.com/example/app/actions/runs/117 --json
+  --drawn-from https://github.com/example/app/actions/runs/101 --json
 technes trial commit-dependency-change/v1 --harness claude-code \
   --author https://example.com/ada --json
 
-You: "It's on trial as commit-dependency-change/v1. Its reason is a URL, so
-      technes stale can't check it. To make it standing practice, you run
-      `technes decide commit-dependency-change/v1` in a terminal."
+You: "It's on trial. Its reason is a URL, so technes stale can't check it. To
+      make it standing, run `technes decide commit-dependency-change/v1`."
 ```

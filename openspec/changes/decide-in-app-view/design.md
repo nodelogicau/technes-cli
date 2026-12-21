@@ -47,8 +47,9 @@ in decision 5.
 - **Elicitation.** A form from the client shows plain text with no layout, and
   the clients that offer it, such as Claude Code, run where `technes decide` can
   be run. It can be added later in the way intentions-cli added it first.
-- **Remote sessions.** `technes serve --mcp` has only stdio. A remote host's handling of
-  app-only tools is unchecked.
+- **Remote sessions.** `technes serve --mcp --http` came after this was proposed. A
+  remote host's handling of app-only tools is unchecked, so over HTTP the tools
+  refuse.
 - **A skills manager.** Listing, drafting and retiring in a view may come later.
   This change only decides about one version.
 - **Any format change.** The act records no channel, as at the terminal.
@@ -70,9 +71,9 @@ Desktop doesn't pass `_meta` to the view. So:
 
 1. The view opens, reads the version from `ui/notifications/tool-input`, and
    calls `decide_ask_open{version}`.
-2. Under the workspace lock the server checks the files against the digest,
-   builds the message, and returns `{message, choices, state}`. The state is
-   `{version, digest, latest act id, message digest, purpose: "view"}`, signed
+2. The server checks the files against the digest, builds the message, and
+   returns `{message, choices, state}`. The state is
+   `{version, digest, latest act id, person, message digest, purpose: "view"}`, signed
    with an HMAC key made when the process starts.
 3. A button calls `decide_ask_answer{state, standing}`. **Not now** calls
    nothing, and the view says that nothing was written.
@@ -129,7 +130,17 @@ The message is built from records alone, by one function that `decide` and
 8. **Recorded text is quoted, never rendered.** Claim text and reasons pass
    through `practice.Visible`, and the view puts the message in text nodes only.
 
-The sketches for the three cases are in `sketches.md`.
+The sketches for the three cases are in `sketches.md`. The message departs from them
+in three places:
+- They say that making v2 standing means "v1 stops being your practice". Under
+  technes/0.1 superseding passes nothing on: v1 keeps its own `standing`, only the
+  newest standing version is in use, and `stale` goes on reporting v1 until the
+  person retires it. The message says that.
+- The tables sketch ends by saying that a version without the withdrawn reason
+  stops the report. That is advice, and for the same reason not quite true, so it is
+  left out (rule 5).
+- They leave out the instructions of a first version. `decide` has to show them, so
+  the message has them.
 
 ### 6. Choices, and Not now
 
@@ -174,8 +185,8 @@ intentions-cli with origin headers, as the family copies code.
 
 ## Open Questions
 
-- **Does `ui/update-model-context` reach the model in Desktop?** intentions-cli
-  left this unsettled. The skill's fallback is `show`.
+- **Does `ui/update-model-context` reach the model in Desktop?** Settled: in Desktop
+  19.39161.7 the model knew the person's answer. The fallback is still `show`.
 - **Should the act record that it came from a view?** Nothing in the format has
   a place for it, as SPEC-FEEDBACK #43 found for a harness acting on request.
 - **A repeat of the trial** with the view, in place of D+'s report in the system

@@ -39,7 +39,7 @@ Before you call it:
 
 SKILL.md needs frontmatter with name, description, and metadata with technes: "technes/0.1". To change a few files of an earlier version, name it in based_on and give only the files that change, with the reasons again. dry_run checks the draft and writes nothing.
 
-A draft or a trial isn't the person's approval. They give that themselves, by running technes decide in a terminal: give them the command in the result.`
+A draft or a trial isn't the person's approval. They give that themselves, by running technes decide in a terminal: give them the command in the result. Where decide_ask can show them the view, they can answer there, once they ask to decide.`
 
 type draftFile struct {
 	Path       string `json:"path" jsonschema:"where the file goes in the skill, relative and with / between segments, such as SKILL.md or scripts/run.sh"`
@@ -94,8 +94,8 @@ func (s *Server) registerWriting() {
 			return s.write(func() (any, error) { return s.draft(req, in) }), nil, nil
 		})
 	for _, t := range []struct{ name, standing, description string }{
-		{"trial", "trial", "Put a version that you drafted on trial, so that it can be loaded with the technes `skill` tool and tried. It isn't the person's approval, which they give by running technes decide in a terminal."},
-		{"retire", "retired", "Set aside a version that you drafted. Its files and its history are kept. A version that the person has decided about is theirs to retire, by running technes decide in a terminal."},
+		{"trial", "trial", "Put a version that you drafted on trial, so that it can be loaded with the technes `skill` tool and tried. It isn't the person's approval, which they give by running technes decide in a terminal, or in the view that decide_ask shows."},
+		{"retire", "retired", "Set aside a version that you drafted. Its files and its history are kept. A version that the person has decided about is theirs to retire, by running technes decide in a terminal, or in the view that decide_ask shows."},
 	} {
 		sdk.AddTool(s.srv, &sdk.Tool{Name: t.name, Annotations: writes(), Description: t.description},
 			func(_ context.Context, req *sdk.CallToolRequest, in standingInput) (*sdk.CallToolResult, any, error) {

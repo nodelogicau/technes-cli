@@ -929,3 +929,21 @@ stale with the synthesis's reason. Until it did, a synthesis was reported as
 unresolved.
 
 **Could say.** "or of a synthesis, which can be withdrawn in the same way."
+
+### 47. An act doesn't say how the person gave it (minor)
+
+**Text.** "Its `source.author` equals the workspace's `person`, and it has neither
+`harness` nor `policy`." (Whose act it is)
+
+**Unclear.** A person can give an answer in a terminal, or by a click in a view that
+their client shows in a conversation with a model. Both acts have the person as
+`author` and no `harness`, and nothing says which it was. A person who later finds
+that a client let its model reach the view's buttons can't tell which of their acts
+to look at again. Item 43 is alike: there the act doesn't show that the person asked.
+
+**Tool.** Writes the same act from both, with no trace of the view. A `harness` would
+be wrong, because the harness didn't decide, and would make the act invalid. An
+undefined field would be a warning to the tool's own validator.
+
+**Could say.** That an act doesn't record this. Or define an optional field for the
+channel, which has no bearing on whose act it is.

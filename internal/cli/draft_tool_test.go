@@ -237,7 +237,7 @@ func TestNoCallWritesThePersonsDecision(t *testing.T) {
 		values := []any{nil, "", "standing", "a/v1", "b/v1", ada, true, false, []any{}, []any{"standing"}, []any{ada}, map[string]any{"standing": "standing"}}
 		base := map[string]map[string]any{
 			"draft": drafting("a"), "trial": {"version": "a/v2", "on_request": true}, "retire": {"version": "a/v2", "on_request": true},
-			"show": {"skill": "a"}, "skill": {"skill": "a"}, "staleness": {},
+			"show": {"skill": "a"}, "skill": {"skill": "a"}, "staleness": {}, "decide_ask": {"version": "a/v1"},
 		}
 		for name, tool := range tools(t, cs) {
 			good, ok := base[name]

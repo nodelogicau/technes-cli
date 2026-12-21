@@ -44,14 +44,19 @@ type skillsResult struct {
 	Skill      entry   `json:"skill"`
 }
 
-// declaring gives the options of a client that declares the Skills extension, or
-// doesn't.
-func declaring(extension bool) *sdk.ClientOptions {
-	if !extension {
+// declaring gives the options of a client that declares the Skills extension,
+// MCP Apps, both or neither.
+func declaring(skills, views bool) *sdk.ClientOptions {
+	if !skills && !views {
 		return nil
 	}
 	caps := &sdk.ClientCapabilities{}
-	caps.AddExtension("io.modelcontextprotocol/skills", map[string]any{})
+	if skills {
+		caps.AddExtension("io.modelcontextprotocol/skills", map[string]any{})
+	}
+	if views {
+		caps.AddExtension("io.modelcontextprotocol/ui", map[string]any{"mimeTypes": []any{"text/html;profile=mcp-app"}})
+	}
 	return &sdk.ClientOptions{Capabilities: caps}
 }
 
@@ -68,7 +73,7 @@ func (e *env) connect(args ...string) *sdk.ClientSession {
 		done <- Execute(append([]string{"serve", "--mcp", "--workspace", e.root}, args...), env)
 		_ = toClient.Close()
 	}()
-	c := sdk.NewClient(&sdk.Implementation{Name: e.client, Version: "1"}, declaring(e.extended))
+	c := sdk.NewClient(&sdk.Implementation{Name: e.client, Version: "1"}, declaring(e.extended, e.views))
 	for _, m := range []string{"skills/list", "skills/get"} {
 		if err := sdk.AddSendingCustomMethod[*skillsParams, *skillsResult](c, m); err != nil {
 			e.t.Fatal(err)

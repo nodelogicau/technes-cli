@@ -55,7 +55,7 @@ func TestDecideAtATerminal(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("%v:\n%s", err, screen.String())
 	}
-	inOrder(t, screen.String(), c1+" was withdrawn", "What is the standing of search-web/v1?", "is now standing, by your own act")
+	inOrder(t, screen.String(), "The only reason for search-web/v1 was withdrawn", "What is the standing of search-web/v1?", "is now standing, by your own act")
 	e.now = time.Now()
 	has(t, e.inOK("show", "search-web"), ada+" approved it on")
 	e.clean()

@@ -144,6 +144,7 @@ type env struct {
 	claims   claimStore
 	client   string // the name that an MCP client gives
 	extended bool   // whether it declares the Skills extension
+	views    bool   // whether it declares MCP Apps with HTML views
 	protocol string // the version of the protocol it asks for, by default the latest
 }
 
