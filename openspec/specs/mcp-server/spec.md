@@ -200,6 +200,9 @@ With `dry_run`, `draft` SHALL give the name, digest and `supersedes` of the vers
 The `draft` tool's description SHALL say:
 - to offer the skill first, and draft it once the person agrees or has asked;
 - to draft a new version of a skill that exists, not a second skill;
+- to search the recorded claims for what each new or changed step depends on, where a tool can, and to name a claim only if the step depends on it;
+- with `based_on`, to give again the reasons for the steps that are kept, unless one was withdrawn, and that they don't support a new step;
+- that an empty `rests_on` is for when the model has looked and there is none;
 - what `rests_on` and `drawn_from` name, and never to invent a reason, copy what one says, or give a link that grants access;
 - that a draft or a trial isn't the person's approval, which they give with `technes decide`.
 
@@ -212,6 +215,10 @@ The server's instructions SHALL say the same in short, after any withdrawn reaso
 #### Scenario: A stale skill
 - **WHEN** a standing skill rests on a retracted claim and a session starts
 - **THEN** the instructions begin with the claim, and the rules for drafting come after it
+
+#### Scenario: A correction whose reason is recorded
+- **WHEN** the person corrects a step, a recorded claim states why, and the model has a tool that searches claims
+- **THEN** the description has told it to search for that claim before it drafts, and to name it in `rests_on` with the reasons for the steps it keeps
 
 ### Requirement: The skills reach the model before a tool is loaded
 For a client that doesn't declare the Skills extension, the server's instructions SHALL list the `standing` skills it serves, stale ones first and then in name order. Each SHALL be given with its `description` on one line, clipped to 150 characters, and a stale one SHALL be marked as resting on a withdrawn reason before its description, as in the `skill` tool's description. The list SHALL say that these are the person's standing practice, and ask the model to load one that fits a request with the technes `skill` tool before it acts.
