@@ -31,11 +31,15 @@ The message that `decide` prints and `decide_ask_open` returns SHALL be built by
 - **THEN** the view shows it as text, quoted, and it changes nothing about the layout
 
 ### Requirement: The decision message keeps reasons and decisions apart
-The message SHALL say what was withdrawn before anything else: the claim's words, who withdrew it and when, its reason and kind, and what replaced it, quoted. It SHALL say how many of the version's reasons were withdrawn, how many stand and how many couldn't be checked, and SHALL NOT call a version groundless while a reason stands. It SHALL give the reasons, each with who recorded it and with what, apart from who decided, and SHALL name a harness only as the drafter or the one that put a version on trial. It SHALL NOT recommend a standing. It SHALL say what each choice does, including that **Not now** changes nothing, and that a version kept while it rests on a withdrawn reason is still reported.
+The message SHALL say what was withdrawn before anything else: the claim's words, who withdrew it and when, its reason and kind, and what replaced it, quoted. That covers the version and, when it is another, the skill's standing version in use. It SHALL say how many of the version's reasons were withdrawn, how many stand and how many couldn't be checked, and SHALL NOT call a version groundless while a reason stands. It SHALL give the reasons, each with who recorded it and with what, apart from who decided, and SHALL name a harness only as the drafter or the one that put a version on trial. It SHALL NOT recommend a standing. It SHALL say what each choice does, including that **Not now** changes nothing, that a version kept while it rests on a withdrawn reason is still reported, and which version is then the standing practice, since a version made standing doesn't change the standing of another.
 
 #### Scenario: One reason of two was withdrawn
 - **WHEN** the person is asked about a standing version that rests on two claims, one retracted as a defect
 - **THEN** the message opens with "1 of 2 reasons was withdrawn" and the retraction's reason, and names the reason that stands
+
+#### Scenario: A version that takes the place of a stale one
+- **WHEN** the person is asked about `v2`, and the only reason for the standing `v1` was withdrawn
+- **THEN** the message opens with that withdrawal, and says that making `v2` standing puts it in use in place of `v1`, which keeps its own standing and is reported until they retire it
 
 #### Scenario: Who recorded and who decided
 - **WHEN** a version's claim was recorded by the person with `claude`, and the person approved the version

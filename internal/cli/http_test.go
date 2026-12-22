@@ -39,11 +39,14 @@ func (l *lockedBuffer) String() string {
 
 // server is technes serve --mcp --api --http on a free loopback port.
 type server struct {
-	base   string
-	token  string
-	stop   context.CancelFunc
-	done   chan error
-	stderr *lockedBuffer
+	base     string
+	token    string
+	stop     context.CancelFunc
+	done     chan error
+	stderr   *lockedBuffer
+	client   string
+	extended bool
+	views    bool
 }
 
 var listening = regexp.MustCompile(`at (127\.0\.0\.1:\d+)/mcp`)
@@ -51,7 +54,7 @@ var listening = regexp.MustCompile(`at (127\.0\.0\.1:\d+)/mcp`)
 // serve starts a server on the workspace, and stops it when the test ends.
 func (e *env) serve(token string) *server {
 	e.t.Helper()
-	s := &server{token: token, done: make(chan error, 1), stderr: &lockedBuffer{}}
+	s := &server{token: token, done: make(chan error, 1), stderr: &lockedBuffer{}, client: e.client}
 	a := &app{Env: e.env(io.Discard, s.stderr)}
 	ctx, stop := context.WithCancel(context.Background())
 	s.stop = stop
@@ -103,7 +106,7 @@ func (a authorized) RoundTrip(r *http.Request) (*http.Response, error) {
 // connect starts an MCP session over HTTP with a token.
 func (s *server) connect(t *testing.T, token string) (*sdk.ClientSession, error) {
 	t.Helper()
-	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil)
+	c := sdk.NewClient(&sdk.Implementation{Name: s.client, Version: "1"}, declaring(s.extended, s.views))
 	cs, err := c.Connect(context.Background(), &sdk.StreamableClientTransport{
 		Endpoint: s.base + "/mcp", HTTPClient: &http.Client{Transport: authorized{token}},
 	}, nil)
@@ -452,7 +455,7 @@ func TestViewsBehindTheToken(t *testing.T) {
 // The REST views alone, without MCP.
 func TestViewsWithoutMCP(t *testing.T) {
 	e := approved(t, "a", c1)
-	s := &server{token: "", done: make(chan error, 1), stderr: &lockedBuffer{}}
+	s := &server{token: "", done: make(chan error, 1), stderr: &lockedBuffer{}, client: e.client}
 	a := &app{Env: e.env(io.Discard, s.stderr)}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

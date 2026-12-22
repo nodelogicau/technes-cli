@@ -89,7 +89,7 @@ version's digest, and one naming another workspace is replaced only with
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `serve --mcp [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, and read-only views over HTTP. |
+| `serve --mcp [--read-only] [--no-ask] [--harness H] [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, with tools to draft and try one, and read-only views over HTTP. |
 | `workspace` | Says which workspace is used, how it was found, and where its claims are. |
 | `workspace pointer [dir] [--at D] [--force]` | Writes a `.technes` pointer to a workspace. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
@@ -138,8 +138,10 @@ technes decide search-web/v1
 ```
 
 It shows the skill, or what changed since the version you last decided about, with
-its reasons. One that was withdrawn comes before anything else. Then you type the
-new standing in full. Any other answer writes nothing. Without a version it goes
+its reasons. One that was withdrawn comes before anything else, with how many of the
+reasons still stand. Who recorded a reason is kept apart from who decided, and each
+answer says what it does. Nothing is recommended. Then you type the new standing in
+full. Any other answer writes nothing. Without a version it goes
 through those you haven't decided about, and those standing on a withdrawn reason.
 
 **What this doesn't prove.** `decide` needs a terminal and has no option that
@@ -147,6 +149,9 @@ answers for you, so a harness is unlikely to decide by a slip. It is no proof of
 who typed. A program can fake a terminal or write the file itself, and nothing in
 a file can show that an act was really yours. Review the acts in a change as you
 would review code.
+
+In Claude Desktop you can also decide in the conversation: see
+[Deciding in the conversation](#deciding-in-the-conversation).
 
 ### A reason is withdrawn
 
@@ -189,20 +194,60 @@ in `particulars`, `intentions` and `episodes`, and `technes mcp` is an unknown v
 The server offers the newest `standing` version of each skill through the
 [MCP Skills extension](https://github.com/modelcontextprotocol/ext-skills), byte
 for byte as it was approved. Its instructions open with any skill that rests on a
-withdrawn claim, and ask the model to tell you. The `staleness` and `show` tools
-give the same as `technes stale --json` and `technes show --history --json`. No
-tool writes anything, so the model can't approve a skill: you run
-`technes decide`.
+withdrawn claim, and ask the model to tell you. What follows depends on the client:
+- **One that declares the extension** (`io.modelcontextprotocol/skills`) lists the
+  skills itself, so the instructions and the `skill` tool's description only say so.
+  It has to declare it as it asks for them: an interactive Claude Code 2.1.353
+  session lists the skills through the extension, but declares it only then, so it
+  gets the list below too. `claude -p` doesn't use the extension.
+- **Any other** gets a list in the instructions: the standing skills, stale ones
+  first, each with its description clipped to 150 characters, and a request to load
+  one that fits before acting. The list is at most 2,000 characters. Past that it
+  says how many more there are, and to find them with the `skill` tool's `query`.
+  Versions on trial aren't in it.
+
+The `staleness` and `show` tools
+give the same as `technes stale --json` and `technes show --history --json`.
+
+**Tools that write.** `draft`, `trial` and `retire` do what the verbs of those names
+do, with the same checks, for a harness that has no shell. No tool that the model can
+call makes a version `standing` or changes what you decided, so the model can't
+approve a skill: you run `technes decide`, or answer in
+[the view](#deciding-in-the-conversation). Up to v0.4.0 the server only read.
+`--read-only` leaves the three and `decide_ask` out, and a version on trial then can't be loaded unless you give `--trial`.
+
+- **`draft`** takes the skill's `files` as text, with `rests_on` and `drawn_from`,
+  where `[]` says that there is no reason. `based_on` starts from an earlier version
+  of the same skill, so that only the files that change are sent, and `remove` leaves
+  some out. Reasons aren't carried over. `dry_run` gives the version's name and
+  digest and what the validator says, and writes nothing. A draft may have 100 files
+  and 1 MiB in all.
+- **`trial` and `retire`** take a `version`, and `on_request` as the verbs take
+  `--on-request`.
+- **Who it is by.** The author is the workspace's person. The harness is `--harness`,
+  else `TECHNES_HARNESS`, else the name that the client gives when it connects. With
+  none, these tools refuse. A call can't set either. `--harness` is for a server with
+  one client: on a shared one it makes every client the same harness, so each could
+  try and retire the others' drafts. A client's name is what it says it is, not proof.
+- **Trials.** The `skill` tool loads a version on trial by its full name, such as
+  `search-web/v2`. Its description lists trials apart, by name and the harness that
+  drafted them, and leaves out their own text, which nobody has approved. The Skills
+  extension serves them only with `--trial`.
 
 Not every client uses the extension, or passes the instructions on to the model.
 In a test, Claude Desktop's chat and agent mode did neither, but every client
-passed on the tools and their descriptions. So the server also offers:
+passed on the tools and their descriptions. Some clients show the model only a
+tool's name until it loads the tool. So the server also offers:
 - **A `skill` tool**, which gives a served skill's `SKILL.md`, or another of its
   files as `file`, byte for byte as `resources/read` gives it. Its description
-  lists the skills served, each with the description from its frontmatter. A
-  skill that rests on a withdrawn reason is marked there, before its own
-  description, and pointed to `staleness`. A skill, version or file that isn't
-  served when the tool is called is refused.
+  lists the skills served, each with the description from its frontmatter, in at
+  most 2,000 characters. A skill that rests on a withdrawn reason comes first and is
+  marked there, before its own description, and pointed to `staleness`. A skill,
+  version or file that isn't served when the tool is called is refused.
+  With `query` in place of `skill`, it finds up to 10 served skills by the words of
+  their names and descriptions. A word in the name counts for more, "plan" finds
+  "planning", and words of fewer than three letters are ignored. It compares words,
+  not meanings.
 - **The `SKILL.md` of each served skill in `resources/list`**, for a client that
   offers resources to attach. The other files are read by URI, as the extension
   does.
@@ -210,6 +255,36 @@ passed on the tools and their descriptions. So the server also offers:
 The instructions and the `skill` tool's index are worked out when a session
 starts, from the same report. The tools answer as things are when they are
 called.
+
+### Deciding in the conversation
+
+In a client that shows [MCP Apps](https://github.com/modelcontextprotocol/ext-apps)
+views, ask the model to approve, keep or retire a skill. It calls `decide_ask` with
+the version, which writes nothing and shows you a view with the same message as
+`technes decide`:
+- what was withdrawn and the question come first, and a change of more than 20 lines
+  is folded;
+- there is a button for each standing and **Not now**, which writes nothing, and
+  each says what it does.
+
+Your click writes the same act as typing the standing in a terminal: yours, with no
+harness. The view's buttons call two tools, `decide_ask_open` and
+`decide_ask_answer`, that the client keeps from the model. The server lists them only
+to a client that declares MCP Apps. It writes nothing if the files, the standing, the
+person or anything else in the message changed while the view was open: it then
+offers to look again. Afterwards the view tells the model what you chose.
+
+This works over stdio only. Over HTTP, in any other client, and with
+`serve --mcp --no-ask`, `decide_ask` refuses and names `technes decide`. It relies on
+the client keeping the view's tools from its model. One that declares MCP Apps and
+doesn't do that would let the model decide, so use `--no-ask` there.
+
+Clients checked:
+
+| Client | What happens |
+|---|---|
+| Claude Desktop 19.39161.7, December 2026 | The view is shown, over a second connection that Desktop opens for it, and a click writes the person's act, with no harness. The model doesn't see the view's tools, and it knows the answer afterwards. With `intentions`, whose view works the same way, Desktop also refused a model's call to such a tool. |
+| Any client over HTTP, such as claude.ai | Not offered. |
 
 ### Claude Desktop
 
@@ -222,12 +297,21 @@ file with Claude Desktop, and it asks for two settings:
   claims your skills rest on. Left blank, `particulars` finds it from the
   technes workspace, as `serve --mcp` does without `--claims`.
 
-The extension runs `technes serve --mcp` with those settings and lists its three
-tools, `skill`, `staleness` and `show`. Desktop's clients don't use the Skills
+The extension runs `technes serve --mcp` with those settings and lists its seven
+tools, `skill`, `staleness`, `show`, `draft`, `trial`, `retire` and `decide_ask`. Desktop's clients don't use the Skills
 extension or the server's instructions, so the model reaches your skills through
 the `skill` tool: its description lists them and marks any that rest on a
-withdrawn reason. Nothing it serves writes, and there is no `--trial` setting:
-Desktop gets standing practice only.
+withdrawn reason. The model can draft a skill and put it on trial, by the name that
+Desktop gives itself, which in December 2026 was `local-agent-mode-` followed by the
+extension's name. You approve one with `technes decide` in a terminal, or
+[in the conversation](#deciding-in-the-conversation). There is no `--trial`,
+`--read-only` or `--no-ask` setting.
+
+Where Desktop shows the model only the tools' names until it loads one, nothing
+tells it which skills you have, and it uses one only when you ask. Add a line to
+your preferences in Claude's settings, such as: "At the start of a task, load the
+technes `skill` tool and follow any of my standing skills that fit." It names no
+skill, so it needn't change when your skills do.
 
 Withdrawn reasons are looked up with the `particulars` command, which must be on
 the PATH Desktop gives the server. On macOS Desktop passes your login shell's
@@ -251,6 +335,9 @@ other memory CLIs do, so a hosted deployment can start each of them the same way
 - **No token.** Without one, the server listens only on loopback (`127.0.0.1`,
   `::1` or `localhost`) and refuses any other address. `/api/` then answers only
   requests addressed to loopback, which stops DNS rebinding.
+- **Writing.** The `draft`, `trial` and `retire` tools are on unless
+  `--read-only` is given. Give `--harness` only when every client is the same one.
+  `decide_ask` always refuses: you decide with `technes decide`.
 - **Readiness.** `GET /healthz` answers `{"status":"ok","version":…}` without
   the token. Every other path is 404.
 - **Sessions.** Each session's instructions are worked out when it starts, so a
@@ -302,7 +389,7 @@ technes skill install --user     # for every project
 
 The `technes` skill is the tool's own, not one of yours. It teaches an agent to
 offer a skill before drafting it, to give reasons it can point to, to ask you to
-run `technes decide` and never to run it, and to tell you first when a reason was
+run `technes decide` or show you the view, and never to decide for you, and to tell you first when a reason was
 withdrawn. Without `particulars` it cites the URL of wherever a rule is stated,
 and tells you that `stale` can't check it.
 
@@ -318,7 +405,7 @@ The validator was built in the technes repository, from the draft profile and th
 Agent Skills specification alone, as the condition for declaring `technes/0.1`.
 Its history is kept here. [docs/validator.md](docs/validator.md#what-was-read) says
 what its builder read. [SPEC-FEEDBACK.md](SPEC-FEEDBACK.md) lists the 41 questions
-it raised, which are settled, and five that the rest of the tool raised, which
+it raised, which are settled, and six that the rest of the tool raised, which
 aren't.
 
 The technes README decides what the profile requires, not this tool.

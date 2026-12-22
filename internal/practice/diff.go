@@ -1,6 +1,14 @@
-package cli
+package practice
 
-import "strings"
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/nodelogicau/technes-cli/internal/store"
+	"github.com/nodelogicau/technes-cli/internal/validate"
+)
 
 // maxDiff bounds the work of a comparison, in pairs of lines.
 const maxDiff = 16_000_000
@@ -106,4 +114,45 @@ func lines(s string) []string {
 	}
 	out[len(out)-1] += " (no line feed at the end)"
 	return out
+}
+
+// diffFiles gives how the files of one version differ from another's. The
+// reasons are shown apart from it.
+func diffFiles(before, after []validate.File) string {
+	old, paths := map[string][]byte{}, []string{}
+	now := map[string][]byte{}
+	for _, f := range before {
+		old[f.Path] = f.Data
+		paths = append(paths, f.Path)
+	}
+	for _, f := range after {
+		now[f.Path] = f.Data
+		paths = append(paths, f.Path)
+	}
+	slices.Sort(paths)
+	var b strings.Builder
+	for _, p := range slices.Compact(paths) {
+		was, had := old[p]
+		is, has := now[p]
+		switch {
+		case p == store.Marker || had && has && string(was) == string(is):
+			continue
+		case !has:
+			fmt.Fprintf(&b, "%s was removed.\n\n", Line(p))
+			continue
+		case !had:
+			fmt.Fprintf(&b, "%s is new:\n", Line(p))
+		default:
+			fmt.Fprintf(&b, "%s:\n", Line(p))
+		}
+		if !utf8.Valid(was) || !utf8.Valid(is) {
+			b.WriteString("  it isn't text, so the change can't be shown here\n\n")
+			continue
+		}
+		b.WriteString(diffLines(string(was), string(is)) + "\n")
+	}
+	if b.Len() == 0 {
+		return "No file but the reasons.\n\n"
+	}
+	return Visible(b.String())
 }

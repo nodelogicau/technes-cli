@@ -39,9 +39,11 @@ cross:
 		GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags '$(LDFLAGS)' -o $$out ./cmd/technes || exit 1; \
 	done
 
-# Claude Desktop extension (.mcpb) from the cross-compiled binaries.
-bundle: cross
-	sh scripts/build-bundle.sh $(VERSION) $(DIST)
+# Claude Desktop extension (.mcpb). Its binaries are built in a directory of their
+# own, so that ones a GoReleaser run left in $(DIST) can't be packed instead.
+bundle:
+	$(MAKE) cross DIST=$(DIST)/cross VERSION=$(VERSION)
+	sh scripts/build-bundle.sh $(VERSION) $(DIST) $(DIST)/cross
 
 clean:
 	rm -rf $(DIST)

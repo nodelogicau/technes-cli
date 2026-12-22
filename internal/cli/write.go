@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -97,29 +96,8 @@ func (a *app) sourceFlags(cmd *cobra.Command) func() (store.Source, error) {
 	}
 }
 
-// written is the result of a verb that wrote an act.
-type written struct {
-	Act      *validateAct       `json:"act"`
-	Skill    string             `json:"skill"`
-	Digest   string             `json:"digest"`
-	Standing string             `json:"standing"`
-	Index    []string           `json:"index"`
-	Warnings []validate.Finding `json:"warnings"`
-}
-
-type validateAct struct {
-	ID   string `json:"id"`
-	File string `json:"file"`
-}
-
 func (a *app) emitWritten(w *store.Written, text string) error {
-	out := written{
-		Act: &validateAct{w.Act.ID, w.Act.File}, Skill: w.Version.Skill, Digest: *w.Version.Digest,
-		Standing: *w.Version.Standing, Index: w.Index, Warnings: w.Warnings,
-	}
-	if out.Warnings == nil {
-		out.Warnings = []validate.Finding{}
-	}
+	out := practice.WrittenOf(w)
 	for _, f := range out.Warnings {
 		text += fmt.Sprintf("warning: %s: %s\n", practice.Line(f.File), practice.Line(f.Message))
 	}
@@ -153,7 +131,7 @@ An empty list has to be asked for, with --no-claims or --no-episodes.`,
 		if err := given("--drawn-from", "--no-episodes", &drawnFrom, noEpisodes); err != nil {
 			return err
 		}
-		if err := references("--adapted-from", &adaptedFrom); err != nil {
+		if err := practice.References("--adapted-from", &adaptedFrom); err != nil {
 			return err
 		}
 		root, err := a.findWorkspace()
@@ -183,27 +161,7 @@ func given(flag, none string, refs *[]string, declined bool) error {
 		}
 		return apperr.Usage("give %s, or %s if there are none: an empty list has to be asked for", flag, none)
 	}
-	return references(flag, refs)
-}
-
-// references refuses what must not be written as a reference, and drops repeats.
-func references(flag string, refs *[]string) error {
-	var out []string
-	for i, r := range *refs {
-		r = strings.TrimSpace(r)
-		if r == "" {
-			return apperr.Usage("%s is empty", flag)
-		}
-		if validate.GrantsAccess(r) {
-			// The message doesn't repeat it: what is printed is often kept.
-			return apperr.Refused("%s number %d looks as if it gives access to what it names, such as a URL with a token in it. A version's files never change, so it couldn't be taken out again. Name the record without opening it", flag, i+1)
-		}
-		if !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-	*refs = out
-	return nil
+	return practice.References(flag, refs)
 }
 
 // standingCmd is trial or retire.
@@ -239,7 +197,9 @@ that the person asked for this.`,
 		}
 		w, err := store.WriteAct(root, a.Now, store.ActRequest{
 			Skill: args[0], Standing: standing, Source: by,
-			Check: func(w *validate.Workspace, v *validate.Version) error { return mayAct(w, v, by, onRequest) },
+			Check: func(w *validate.Workspace, v *validate.Version) error {
+				return practice.MayAct(w, v, by, onRequest, "--on-request")
+			},
 		})
 		if err != nil {
 			return err
@@ -247,34 +207,6 @@ that the person asked for this.`,
 		return a.emitWritten(w, fmt.Sprintf(text, w.Version.Short()))
 	})
 	return cmd
-}
-
-// mayAct refuses what a harness must not do, though some of it would be valid
-// (the README's "Whose act it is").
-func mayAct(w *validate.Workspace, v *validate.Version, by store.Source, onRequest bool) error {
-	if d := v.Decision; d != nil {
-		return apperr.Refused("%s has decided about %s, in %s (%s, %s), and only they change that. They can run technes decide %s", w.Person, v.Short(), d.ID, d.Standing, d.Timestamp, v.Short())
-	}
-	first := practice.First(v)
-	switch {
-	case onRequest:
-		return nil
-	case first == nil:
-		return apperr.Refused("no act says who wrote %s, so it can't be taken to be this harness's own. If the person asked for this, add --on-request", v.Short())
-	case first.Harness != by.Harness || first.Author != by.Author:
-		return apperr.Refused("%s was written by %s, and this act would be by %s. If the person asked for it, add --on-request", v.Short(), describe(first.Author, first.Harness), describe(by.Author, by.Harness))
-	}
-	return nil
-}
-
-func describe(author, harness string) string {
-	if author == "" {
-		author = "no author"
-	}
-	if harness == "" {
-		harness = "no harness"
-	}
-	return author + " with " + harness
 }
 
 func (a *app) indexCmd() *cobra.Command {

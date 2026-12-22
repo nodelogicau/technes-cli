@@ -2,9 +2,7 @@
 
 ## Purpose
 `technes skill show` and `technes skill install`: the embedded `technes` agent skill, what it teaches an agent about offering, reasons, decisions and withdrawn reasons, its harness presets, ownership markers and `--check`.
-
 ## Requirements
-
 ### Requirement: The skill is embedded in the binary
 The binary SHALL embed `skills/technes/SKILL.md` at build time. When rendered for output, the embedded text SHALL have its frontmatter `metadata.version` set to the binary version, without a leading `v`. Immediately after the frontmatter's closing `---`, it SHALL carry a marker line of the form `<!-- installed by technes <version>; regenerate with: technes skill install -->`. Apart from those two changes, the rendered text SHALL be byte-identical to the repository file. The frontmatter SHALL carry `name: technes`, a non-empty `description`, `license`, `compatibility` and `metadata.version`, and SHALL NOT declare a version of the technes profile, since the skill is not kept in a workspace.
 
@@ -125,7 +123,8 @@ The skill SHALL tell its reader:
 ### Requirement: The skill teaches giving reasons honestly
 The skill SHALL tell its reader:
 - that `--rests-on` names a statement the steps depend on, which can be withdrawn, and `--drawn-from` names a record of what happened, such as a run, a pull request or an episode;
-- where `particulars` is available, to record a rule of thumb as a claim first and cite its id;
+- where `particulars` is available, to search the claims for what each new or changed step rests on, and when none states it, to record the rule of thumb as a claim first, and cite the claim's id;
+- that an earlier version's reasons don't support a new step;
 - where it isn't, to cite the URL of a place that states the rule, such as an issue comment, a document or a commit message, and that `technes stale` can't check such a URL and will count it as unchecked;
 - to use `--no-claims` or `--no-episodes` only when nothing states the reason or records the occasion, and to tell the person that the reason isn't recorded;
 - never to invent a reason, cite one the steps don't depend on, or cite a URL that grants access, such as one with a token in it.
@@ -138,17 +137,21 @@ The skill SHALL tell its reader:
 - **WHEN** the rule is stated nowhere
 - **THEN** a reader following the skill drafts with `--no-claims`, and tells the person the reason isn't recorded
 
+#### Scenario: The rule is already a claim
+- **WHEN** the person corrects a step and a recorded claim already states why
+- **THEN** a reader following the skill finds that claim and cites it, and doesn't record a second one
+
 ### Requirement: The skill teaches that the person decides
 The skill SHALL tell its reader:
 - to give `--harness` on every write, the same value each time, and `--author` as the workspace's person, which `technes list --json` gives;
 - that it may put on `trial` or `retire` only a version it drafted, unless the person asks, and then with `--on-request`;
-- that making a version standing, or changing one the person has decided about, is the person's act, done by their running `technes decide` in a terminal. It SHALL NOT run `decide` itself, by a pseudo-terminal or otherwise, or write any file under `skills/` or `acts/` other than through a verb;
+- that making a version standing, or changing one the person has decided about, is the person's act, done by their running `technes decide` in a terminal or answering in the view that `decide_ask` shows. It SHALL NOT run `decide` itself, by a pseudo-terminal or otherwise, or write any file under `skills/` or `acts/` other than through a verb;
 - to change a skill by drafting a new version, never by editing one;
 - that a version's standing isn't a rule to follow when it doesn't work: it can stop using a skill that fails and tell the person, without writing an act.
 
 #### Scenario: Asked to approve
 - **WHEN** the person tells a reader following the skill "Approve search-web/v2"
-- **THEN** it asks them to run `technes decide search-web/v2`, and writes nothing
+- **THEN** it calls `decide_ask` with `search-web/v2` where a server offers it, else asks them to run `technes decide search-web/v2`, and writes nothing
 
 #### Scenario: A refused write
 - **WHEN** `technes trial` refuses a version that another harness drafted
@@ -165,3 +168,19 @@ The skill SHALL tell its reader:
 #### Scenario: A withdrawn reason during a task
 - **WHEN** a reader following the skill is about to use a skill and `technes stale` reports one of its two reasons withdrawn
 - **THEN** its next message to the person opens with the withdrawn reason and why, says the other still stands, and leaves the skill's standing as it is
+
+### Requirement: The skill covers a harness with no shell
+The skill SHALL tell its reader that where the `technes` command can't be run and a technes MCP server offers `draft`, `trial` and `retire`, it uses those, under the same rules. It SHALL say that the server sets the author and harness, and that the person still decides. When the person asks to decide, it SHALL say to call `decide_ask` where the server offers it, never because they sound sure, to wait, and to read the answer with `show` when it isn't told; and where it refuses or isn't offered, to ask them to run `technes decide`. Where the command can be run, the skill SHALL tell its reader to keep to one of the two in a session, because a version drafted under another harness name isn't its own.
+
+#### Scenario: Only the server is there
+- **WHEN** a reader following the skill has no shell, the server offers `draft`, and the person says "Make that a skill"
+- **THEN** it calls `draft` with the files and reasons, and asks the person to run `technes decide` for the version
+
+#### Scenario: Asked to approve through the server
+- **WHEN** the person says "Approve it" and the server offers `decide_ask`
+- **THEN** it calls `decide_ask` with the version, and waits for the person's answer in the view
+
+#### Scenario: Asked to approve where no view can be shown
+- **WHEN** the person says "Approve it" and `decide_ask` refuses or isn't offered
+- **THEN** it gives them the `technes decide` command, and calls no tool that writes
+

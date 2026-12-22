@@ -2,7 +2,7 @@
 name: technes
 description: Keep a person's skills with their reasons in a technes workspace, using the `technes` CLI. Use when you notice a way of working worth keeping as a skill, when the person asks you to make, change or retire one, before you rely on a skill from their workspace, and when a reason a skill rests on was withdrawn. For how to write a good skill, use a skill-writing skill; this one is about keeping it, its reasons and who decided.
 license: MIT
-compatibility: Requires the `technes` binary on PATH and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
+compatibility: Requires the `technes` binary, or a technes MCP server, and a technes workspace (a directory whose technes.yaml has a workspace key). Withdrawn reasons are looked up with the `particulars` binary when it is installed.
 metadata:
   version: "dev"
 ---
@@ -16,7 +16,7 @@ decide. Three things hold everywhere:
 - **Offer before you draft.** A version is never removed, and every one you
   draft is a decision the person will be asked to make.
 - **The person decides.** Making a version standing, or changing what they
-  decided, is their act, done at a terminal with `technes decide`.
+  decided, is their act: `technes decide`, or a click in `decide_ask`'s view.
 - **A withdrawn reason comes first.** When a reason a skill rests on is
   withdrawn, tell the person before anything else, and leave the skill to them.
 
@@ -65,9 +65,11 @@ Every reason is a reference, never a copy of what it says.
 - `--drawn-from` names a record of what happened that the skill was learned
   from: a CI run, a pull request, an episode.
 
-Where `particulars` is installed, record the rule of thumb as a claim first,
-following its own skill, and pass the claim's id with `--rests-on`. Then
-`technes stale` can tell when it is withdrawn.
+Where `particulars` is installed, search the claims for what each new or changed
+step rests on: what the person tells you may be recorded already. An earlier
+version's reasons don't support a new step. If none states it,
+record the rule of thumb as a claim first, following its skill, and give its
+id with `--rests-on`. Then `technes stale` can tell when it is withdrawn.
 
 Where it isn't, cite the URL of a place that states the rule: an issue comment,
 a document, a commit message. Tell the person that `technes stale` can't check
@@ -91,8 +93,7 @@ be taken out again.
      technes: "technes/0.1"
    ```
 
-2. `technes draft <dir> --rests-on … --drawn-from … --harness <you>`. The files
-   are copied in, and the directory isn't changed.
+2. `technes draft <dir> --rests-on … --drawn-from … --harness <you>`.
 3. `technes trial <name>/v<n> --harness <you>` to try it.
 
 Give the same `--harness` on every write, such as `claude-code`, and `--model`
@@ -111,16 +112,32 @@ decided about. For one that somebody else drafted, only when the person asks,
 and then with `--on-request`. When a write is refused, tell the person what it
 said. Don't look for another way to make it.
 
+## With no shell
+
+Where you can't run `technes` and a technes MCP server offers `draft`, `trial`
+and `retire`, use those, under the same rules. `draft` takes the files as text,
+and `[]` for `rests_on` or `drawn_from` when there is none. To change a skill,
+give `based_on` and only the files that change. The server sets the author and
+the harness. No tool lets you approve a skill.
+
+When the person asks to decide and the server offers `decide_ask`, call it with
+the version. It shows them a view to answer in, and writes nothing itself. Never
+call it because they sound sure. Wait, and if you aren't told the answer, read it
+with `show`. If it refuses, ask them to run `technes decide <name>/v<n>`.
+
+Where you can run `technes`, keep to one of the two for a session: a version
+drafted under another harness name isn't yours.
+
 ## The person decides
 
 Making a version standing, and changing the standing of one the person decided
-about, is theirs. Ask them to run `technes decide <name>/v<n>` in a terminal.
-It shows them the skill or what changed, with its reasons, and asks.
+about, is theirs. Ask them to run `technes decide <name>/v<n>` in a terminal, unless
+`decide_ask` can ask them. Both show the skill or what changed, and its reasons.
 
 Never run it yourself, through a pseudo-terminal or any other way, and never
 write an act or a file under `acts/` by hand. Nothing in a file could show that
-an act was really theirs, so this rests on you. When the person says "approve
-it", that is them asking you to tell them how, not to do it.
+an act was really theirs, so this rests on you. "Approve it" asks you to show
+them how, not to do it.
 
 Standing isn't an order to follow a skill that fails. If a standing skill
 doesn't work, you can stop using it, tell the person, and offer a new version.
@@ -130,8 +147,8 @@ None of that needs an act.
 
 Before you rely on a skill from the workspace, run `technes stale`, unless the
 technes MCP server's instructions already gave you the report this session.
-Without the MCP Skills extension, load a served skill with the server's `skill`
-tool, whose description lists the skills and marks those that are stale.
+Without the MCP Skills extension, find a served skill with the technes `skill`
+tool's `query`, and load it with `skill`. Stale ones are marked.
 
 When a reason is withdrawn, your next message to the person opens with it: what
 was withdrawn and why, which skill rests on it, which of its reasons still
@@ -164,7 +181,7 @@ Every verb but `decide` and `serve` takes `--json`: pass it, and parse the resul
 The workspace is `--workspace`, else `TECHNES_WORKSPACE`, else the nearest
 `technes.yaml` or `.technes` pointer above. Claims are looked up in `--claims`,
 else `TECHNES_CLAIMS`, else the workspace `particulars` finds from the technes
-workspace. When unsure which is used, run `technes workspace --json`.
+workspace.
 
 Exit codes: `0` success, also when `stale` finds something; `1` runtime error;
 `2` usage error or a refused write; `3` not found; `4` check failed; `5` no
@@ -174,24 +191,18 @@ you don't commit for them unless they ask.
 ## Example
 
 ```
-# You fixed the lockfile twice this week the same way. The person said nothing
-# about skills.
-
-You: "Twice now the CI failed because the lockfile wasn't committed with the
-      dependency change. Shall I keep that as a skill? It would rest on the note
-      in issue 412 that the lockfile check runs in CI."
+You: "Twice CI failed because the lockfile wasn't committed with the change.
+      Shall I make it a skill, resting on issue 412?"
 
 # The person: "Yes, do."
 
 technes draft ./commit-dependency-change --harness claude-code \
   --author https://example.com/ada \
   --rests-on https://github.com/example/app/issues/412#issuecomment-1 \
-  --drawn-from https://github.com/example/app/actions/runs/101 \
-  --drawn-from https://github.com/example/app/actions/runs/117 --json
+  --drawn-from https://github.com/example/app/actions/runs/101 --json
 technes trial commit-dependency-change/v1 --harness claude-code \
   --author https://example.com/ada --json
 
-You: "It's on trial as commit-dependency-change/v1. Its reason is a URL, so
-      technes stale can't check it. To make it standing practice, you run
-      `technes decide commit-dependency-change/v1` in a terminal."
+You: "It's on trial. Its reason is a URL, so technes stale can't check it. To
+      make it standing, run `technes decide commit-dependency-change/v1`."
 ```

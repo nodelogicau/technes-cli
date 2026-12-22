@@ -1,0 +1,244 @@
+<!doctype html>
+<!-- Origin: nodelogicau/intentions-cli internal/mcp/terminus_ask.html @ 01eb432a2fee
+     (the messages to and from the host, and the theme; what is shown is technes') -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decide about a skill</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0; padding: 14px 16px;
+    font: 14px/1.45 var(--font-sans, system-ui, -apple-system, sans-serif);
+    color: var(--color-text-primary, CanvasText);
+    background: var(--color-background-primary, transparent);
+  }
+  [hidden] { display: none !important; }
+  /* The withdrawal and the question come first and are never cut short. The
+     question stays in sight in a host that scrolls the view. */
+  #pinned { display: contents; }
+  .part-question {
+    position: sticky; top: 0; margin: 0 0 12px; padding: 0 0 10px;
+    background: var(--color-background-primary, Canvas);
+    border-bottom: 1px solid var(--color-border-primary, rgba(127,127,127,.5));
+  }
+  h2 { font-size: 1em; margin: 14px 0 4px; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  .withdrawn {
+    margin: 0 0 10px; padding: 8px 12px;
+    border-left: 3px solid var(--color-border-warning, #b7791f);
+    background: var(--color-background-secondary, rgba(127,127,127,.12));
+  }
+  .question { font-weight: 600; }
+  .changes { font: 12px/1.45 var(--font-mono, ui-monospace, monospace); }
+  dl { margin: 0; }
+  dt { font-weight: 600; margin-top: 6px; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  #actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button {
+    font: inherit; padding: 6px 16px; cursor: pointer;
+    border-radius: var(--border-radius-md, 6px);
+    border: 1px solid var(--color-border-primary, rgba(127,127,127,.5));
+    background: var(--color-background-secondary, transparent);
+    color: inherit;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  button.fold { margin-top: 6px; padding: 2px 10px; }
+  #outcome { margin: 10px 0 0; overflow-wrap: anywhere; }
+  #outcome:empty { display: none; }
+</style>
+</head>
+<body>
+<div id="pinned" hidden></div>
+<div id="rest"><p class="text">Loading what there is to decide…</p></div>
+<div id="actions" hidden></div>
+<p id="outcome" role="status"></p>
+<script>
+"use strict";
+// The view of decide_ask (MCP Apps). The model opened it. Only the person's
+// click here writes an act, through tools that the model isn't offered. All that
+// it shows comes from the server and is put in the page as text, never as HTML.
+const FOLD = 20; // the lines of a long section that are shown at first
+const $ = (id) => document.getElementById(id);
+let seq = 0, version = null, state = null, opened = false;
+const pending = new Map();
+
+function send(m) { window.parent.postMessage(m, "*"); }
+function request(method, params) {
+  return new Promise((resolve, reject) => {
+    const n = ++seq;
+    pending.set(n, { resolve, reject });
+    send({ jsonrpc: "2.0", id: n, method, params });
+  });
+}
+function notify(method, params) { send({ jsonrpc: "2.0", method, params }); }
+
+function errorText(r) {
+  const c = r && r.content && r.content[0];
+  // The server's text begins with a code, such as "refused: ", for the model.
+  return ((c && c.text) || "Something went wrong.").replace(/^[a-z_]+: /, "");
+}
+async function call(name, args) {
+  const r = await request("tools/call", { name, arguments: args });
+  if (r.isError) throw new Error(errorText(r));
+  return r.structuredContent || {};
+}
+function resize() {
+  notify("ui/notifications/size-changed", { width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height) });
+}
+function tellModel(text) {
+  request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => {});
+}
+
+// element makes an element that holds text and nothing else.
+function element(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function button(label, className, press) {
+  const b = element("button", className, label);
+  b.type = "button";
+  b.addEventListener("click", press);
+  return b;
+}
+function say(text) { $("outcome").textContent = text; resize(); }
+
+// section gives one part of the message. What changed is folded when it is
+// long; what was withdrawn never is.
+function section(s) {
+  const out = element("section", "part-" + s.name);
+  if (s.title) out.append(element("h2", "", s.title));
+  const text = element("p", "text " + s.name, s.text);
+  out.append(text);
+  const lines = s.text.replace(/\n$/, "").split("\n");
+  if (s.name === "changes" && lines.length > FOLD) {
+    const first = lines.slice(0, FOLD).join("\n");
+    let folded = false;
+    const more = button("", "fold", () => fold(!folded));
+    const fold = (yes) => {
+      folded = yes;
+      text.textContent = yes ? first : s.text;
+      more.textContent = yes ? `Show all ${lines.length} lines` : `Show only the first ${FOLD} lines`;
+      resize();
+    };
+    out.append(more);
+    fold(true);
+  }
+  return out;
+}
+
+function show(message) {
+  const pinned = (s) => s.name === "withdrawn" || s.name === "question";
+  $("pinned").replaceChildren(...message.sections.filter(pinned).map(section));
+  $("rest").replaceChildren(...message.sections.filter((s) => !pinned(s)).map(section));
+  const does = element("dl");
+  for (const c of message.choices) does.append(element("dt", "", c.label), element("dd", "", c.does));
+  does.append(element("dt", "", "Not now"), element("dd", "", message.not_now));
+  $("rest").append(element("h2", "", "What each answer does"), does);
+  $("actions").replaceChildren(
+    ...message.choices.map((c) => button(c.label, "", () => answer(c.standing))),
+    button("Not now", "", notNow));
+  // No button has the focus, so a stray key presses nothing.
+  $("pinned").hidden = $("actions").hidden = false;
+  say("");
+}
+function fail(text) {
+  $("pinned").hidden = $("actions").hidden = true;
+  $("rest").replaceChildren(element("p", "text", "This can't be decided here."));
+  say(text);
+}
+function disable() {
+  for (const b of $("actions").children) b.disabled = true;
+}
+
+async function open() {
+  if (opened || !version) return;
+  opened = true;
+  await look();
+}
+async function look() {
+  state = null;
+  try {
+    const r = await call("decide_ask_open", { version });
+    version = r.version;
+    state = r.state;
+    show(r.message);
+  } catch (e) {
+    fail(e.message);
+  }
+}
+async function answer(standing) {
+  disable();
+  try {
+    const r = await call("decide_ask_answer", { state, standing });
+    say(`${r.version} is now ${r.standing}, by your own act ${r.act.id}.`);
+    tellModel(r.outcome);
+  } catch (e) {
+    $("actions").replaceChildren(button("Look again", "", look));
+    say(e.message);
+    tellModel(`The person's answer about ${version} was not written: ${e.message}`);
+  }
+}
+function notNow() {
+  disable();
+  say("Nothing was written.");
+  tellModel(`The person chose not to decide about ${version} now. Nothing was written.`);
+}
+
+new ResizeObserver(resize).observe(document.body);
+window.addEventListener("message", (ev) => {
+  if (ev.source !== window.parent) return;
+  const m = ev.data;
+  if (!m || m.jsonrpc !== "2.0") return;
+  if (m.id != null && !m.method) {
+    const p = pending.get(m.id);
+    if (!p) return;
+    pending.delete(m.id);
+    if (m.error) p.reject(new Error(m.error.message || "The request failed."));
+    else p.resolve(m.result);
+    return;
+  }
+  const params = m.params || {};
+  switch (m.method) {
+    case "ui/notifications/tool-input":
+      if (!opened && params.arguments && params.arguments.version) version = params.arguments.version;
+      open();
+      break;
+    case "ui/notifications/tool-result":
+      if (params.isError) { opened = true; fail(errorText(params)); break; }
+      if (!version && params.structuredContent && params.structuredContent.version) version = params.structuredContent.version;
+      open();
+      break;
+    case "ui/notifications/host-context-changed":
+      theme(params);
+      break;
+  }
+  if (m.id != null && m.method) send({ jsonrpc: "2.0", id: m.id, result: {} });
+});
+
+function theme(ctx) {
+  const vars = ctx && ctx.styles && ctx.styles.variables;
+  if (vars) for (const [k, v] of Object.entries(vars)) if (v) document.documentElement.style.setProperty(k, v);
+  if (ctx && ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
+}
+
+(async () => {
+  try {
+    const r = await request("ui/initialize", {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "technes-decide", version: "1" },
+      appCapabilities: {},
+    });
+    theme(r && r.hostContext);
+    notify("ui/notifications/initialized", {});
+    resize();
+  } catch (e) {
+    fail(e.message);
+  }
+})();
+</script>
+</body>
+</html>

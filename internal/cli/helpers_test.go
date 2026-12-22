@@ -142,6 +142,10 @@ type env struct {
 	terminal bool
 	stdin    io.Reader
 	claims   claimStore
+	client   string // the name that an MCP client gives
+	extended bool   // whether it declares the Skills extension
+	views    bool   // whether it declares MCP Apps with HTML views
+	protocol string // the version of the protocol it asks for, by default the latest
 }
 
 // newEnv has a workspace path that nothing is at yet, and a stand-in with three
@@ -150,7 +154,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{
 		t: t, root: filepath.Join(t.TempDir(), "practice"), now: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC),
-		vars: map[string]string{"TECHNES_AUTHOR": ada, "TECHNES_HARNESS": "claude", "TECHNES_MODEL": "a-model"}, stdin: strings.NewReader(""),
+		vars: map[string]string{"TECHNES_AUTHOR": ada, "TECHNES_HARNESS": "claude", "TECHNES_MODEL": "a-model"}, stdin: strings.NewReader(""), client: "test",
 		claims: claimStore{Claims: map[string]map[string]any{}},
 	}
 	for i, id := range []string{c1, c2, c3} {
