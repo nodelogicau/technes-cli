@@ -64,9 +64,11 @@ Every reason is a reference, never a copy of what it says.
 - `--drawn-from` names a record of what happened that the skill was learned
   from: a CI run, a pull request, an episode.
 
-Where `particulars` is installed, record the rule of thumb as a claim first,
-following its own skill, and pass the claim's id with `--rests-on`. Then
-`technes stale` can tell when it is withdrawn.
+Where `particulars` is installed, search the claims for what each new or changed
+step rests on: what the person tells you may be recorded already. An earlier
+version's reasons don't support a new step. If none states it,
+record the rule of thumb as a claim first, following its skill, and give its
+id with `--rests-on`. Then `technes stale` can tell when it is withdrawn.
 
 Where it isn't, cite the URL of a place that states the rule: an issue comment,
 a document, a commit message. Tell the person that `technes stale` can't check
@@ -90,8 +92,7 @@ be taken out again.
      technes: "technes/0.1"
    ```
 
-2. `technes draft <dir> --rests-on … --drawn-from … --harness <you>`. The files
-   are copied in, and the directory isn't changed.
+2. `technes draft <dir> --rests-on … --drawn-from … --harness <you>`.
 3. `technes trial <name>/v<n> --harness <you>` to try it.
 
 Give the same `--harness` on every write, such as `claude-code`, and `--model`
@@ -179,7 +180,7 @@ Every verb but `decide` and `serve` takes `--json`: pass it, and parse the resul
 The workspace is `--workspace`, else `TECHNES_WORKSPACE`, else the nearest
 `technes.yaml` or `.technes` pointer above. Claims are looked up in `--claims`,
 else `TECHNES_CLAIMS`, else the workspace `particulars` finds from the technes
-workspace. When unsure which is used, run `technes workspace --json`.
+workspace.
 
 Exit codes: `0` success, also when `stale` finds something; `1` runtime error;
 `2` usage error or a refused write; `3` not found; `4` check failed; `5` no
@@ -189,8 +190,6 @@ you don't commit for them unless they ask.
 ## Example
 
 ```
-# You fixed the lockfile twice this week the same way.
-
 You: "Twice CI failed because the lockfile wasn't committed with the change.
       Shall I make it a skill, resting on issue 412?"
 

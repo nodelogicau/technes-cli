@@ -35,7 +35,8 @@ const draftDescription = `Write a skill as the next version of its name, as a dr
 Before you call it:
 - Offer first. Tell the person what the skill would say and what it would rest on, and draft it once they agree or if they have asked for it. A version is never removed, and each is a decision they will be asked to make.
 - Look for one that exists, in the skills that are listed and with the query of the technes ` + "`skill`" + ` tool. If one for this exists, draft a new version of it under the same name, not a second skill.
-- Give reasons honestly. rests_on names a statement that the steps depend on and that could be withdrawn, such as a claim's id or the URL of the place that states it. drawn_from names a record of what happened, such as a run or a pull request. Each is a reference: never copy what it says, never invent one, and never give a link that grants access, such as one with a token in it. When there is none, give [] and tell the person that the reason isn't recorded.
+- Look for the reasons before you name them. For each step that is new or changed, search the recorded claims for what it depends on, with any tool you have that searches claims, such as claim_find of particulars. What the person tells you may be recorded already. Name a claim you find only if the step depends on it. With based_on, give again the earlier version's reasons for the steps you keep, unless one was withdrawn; they don't support a new step.
+- Give reasons honestly. rests_on names a statement that the steps depend on and that could be withdrawn, such as a claim's id or the URL of the place that states it. drawn_from names a record of what happened, such as a run or a pull request. Each is a reference: never copy what it says, never invent one, and never give a link that grants access, such as one with a token in it. When you have looked and there is none, give [] and tell the person that the reason isn't recorded.
 
 SKILL.md needs frontmatter with name, description, and metadata with technes: "technes/0.1". To change a few files of an earlier version, name it in based_on and give only the files that change, with the reasons again. dry_run checks the draft and writes nothing.
 
@@ -51,7 +52,7 @@ type draftInput struct {
 	Files       []draftFile `json:"files" jsonschema:"the skill's files; with based_on, only those that are new or changed"`
 	BasedOn     string      `json:"based_on,omitempty" jsonschema:"a version of the same skill to start from, as <name>/v<n>; its reasons are not carried over"`
 	Remove      []string    `json:"remove,omitempty" jsonschema:"paths in based_on to leave out"`
-	RestsOn     []string    `json:"rests_on" jsonschema:"references to the statements the skill relies on; [] says that there is none"`
+	RestsOn     []string    `json:"rests_on" jsonschema:"references to the statements the skill relies on: those behind each new or changed step, which you search the recorded claims for first, and those behind the steps you keep; [] says that you looked and there is none"`
 	DrawnFrom   []string    `json:"drawn_from" jsonschema:"references to records of what happened that the skill was learned from; [] says that there is none"`
 	AdaptedFrom []string    `json:"adapted_from,omitempty" jsonschema:"skills this was made from and doesn't replace"`
 	Model       string      `json:"model,omitempty" jsonschema:"the model that writes this, if you know it"`

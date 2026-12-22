@@ -175,6 +175,8 @@ func TestSkillTeaches(t *testing.T) {
 		"a new version, not a second":  "version of it, not a second skill",
 		"rests-on is a statement":      "`--rests-on` names a statement the steps depend on",
 		"drawn-from is what happened":  "`--drawn-from` names a record of what happened",
+		"search the claims first":      "search the claims for what each new or changed",
+		"old reasons, old steps":       "don't support a new step",
 		"claim first with particulars": "record the rule of thumb as a claim first",
 		"cite a URL without it":        "cite the URL of a place that states the rule",
 		"a URL isn't checked":          "`technes stale` can't check\na URL",
