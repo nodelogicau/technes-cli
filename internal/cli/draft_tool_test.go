@@ -518,13 +518,13 @@ func TestTheRulesReachTheModel(t *testing.T) {
 	cs := e.connect()
 	all := tools(t, cs)
 	has(t, all["draft"].Description, "Offer first", "once they agree or if they have asked", "draft a new version of it", "not a second skill",
-		"rests_on names a statement", "drawn_from names a record", "never copy what it says, never invent one", "a link that grants access",
+		"search the recorded claims", "give again the earlier version's reasons for the steps you keep", "don't support a new step", "rests_on names a statement", "drawn_from names a record", "never copy what it says, never invent one", "a link that grants access",
 		"isn't the person's approval", "technes decide")
 	text := cs.InitializeResult().Instructions
 	if !strings.HasPrefix(text, c1+" was withdrawn") {
 		t.Errorf("it doesn't begin with the reason:\n%s", text)
 	}
-	inOrder(t, text, "Offer first", "not a second skill", "never invent a reason", "isn't the person's approval"[6:], "running technes decide")
+	inOrder(t, text, "Offer first", "not a second skill", "search the recorded claims", "give again the reasons for the steps you keep", "never invent a reason", "isn't the person's approval"[6:], "running technes decide")
 	for _, name := range []string{"draft", "trial", "retire"} {
 		a := all[name].Annotations
 		if a == nil || a.ReadOnlyHint || a.IdempotentHint || a.DestructiveHint == nil || *a.DestructiveHint || a.OpenWorldHint == nil || *a.OpenWorldHint {
