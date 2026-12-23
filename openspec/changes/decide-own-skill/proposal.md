@@ -31,12 +31,18 @@ otherwise write what looks like the person's own act.
   it is `drafted`, so no harness can put that version on trial or retire it
   afterwards. The question says so.
 - **A first act reads as one.** `show` says that a person "set it back to
-  drafted" even when the version was never anything else. It will say that they
-  drafted it.
+  drafted" even when the version was never anything else, and the decision message
+  says "Drafted by you" and then "Set back to drafted by you" of the same act.
+  Both will say once that they drafted it.
 - **The refusal names the way.** `draft` without a harness points to
   `technes decide ./<dir>`.
+- **A model leaves it to them.** The MCP `draft` tool, the server's instructions
+  and the `technes` skill say that a skill the person wrote and wants kept as
+  theirs is recorded with `technes decide` and its path. Through `draft` it would
+  be recorded as the harness's.
 - **Unchanged:** the format, `validate`, what `draft`, `trial` and `retire` write
-  and refuse, and `decide` with a version or with nothing.
+  and refuse, and `decide` with a version or with nothing. `decide_ask` still
+  takes versions only.
 
 ## Capabilities
 
@@ -46,20 +52,25 @@ None.
 
 ### Modified Capabilities
 
-- `decisions`: the person can decide about a skill they wrote, from its directory.
+- `decisions`: the person can decide about a skill they wrote, from its directory,
+  and the decision message can be built from that directory and the reasons given
+  with it.
 - `cli-interface`: the refusal without a harness names `decide` with a directory.
 - `reading`: a person's `drafted` act that is a version's first is told as a draft.
-- `skill-distribution`: the `technes` skill says what to do with a skill that the
-  person wrote.
+- `mcp-server`: the rules for drafting cover a skill that the person wrote.
+- `skill-distribution`: the `technes` skill says what to do with one.
 
 ## Impact
 
-- **Code:** `internal/cli/decide.go` (the directory, the flags and the message),
-  `internal/cli/write.go` (reason flags shared, the refusal),
-  `internal/store/write.go` (a draft with a given standing and a check),
-  `internal/practice/text.go` (the wording of a first act).
-- **Docs:** README, the `technes` skill and its installed copy.
-- **Other changes:** `decide-in-app-view` moves the decision message out of
-  `internal/cli/decide.go`. Either can land first, and the second adapts. The app
-  view takes versions only, so it doesn't gain directories.
-- **Other repos:** none.
+- **Code:** `internal/cli/decide.go` (the directory, the flags and the question),
+  `internal/practice/message.go` (a message about a version that isn't in place,
+  and the wording of a first act), `internal/practice/text.go` (the same wording),
+  `internal/store/write.go` (what `Preview` returns, and a draft with a given
+  standing and a check), `internal/cli/write.go` (reason flags shared, the
+  refusal), and `internal/mcp/write.go` and `server.go` (wording only).
+- **Docs:** README, the `technes` skill and its installed copy. The skill is at
+  9,999 of its 10,000 bytes, so what is added needs as much cut.
+- **Builds on:** `draft-over-mcp`, which added `store.Preview`, and
+  `decide-in-app-view`, which gave the terminal and the view one message.
+- **Other repos:** none. technes-bench can show whether the new wording changes
+  what an agent does.
