@@ -36,4 +36,15 @@
 - [x] 7.1 `go vet`, `go test ./...`, golangci-lint, `make cross`, `make bundle`, and `openspec validate decide-own-skill --strict`.
 - [x] 7.2 At a real terminal: record a first and a second version of a skill, press return once, and run `technes validate` after each.
   Run under `expect` on a pseudo-terminal, which waits for the prompt: return wrote nothing; `v1` became `standing` and `v2` `drafted`, with `supersedes` naming `v1`. `validate` gave 0 breaches and 0 warnings each time, `index --check` was up to date, and `show` says "drafted it" of `v2`.
-- [ ] 7.3 Run the `keep/` scenarios of technes-bench on this build and on `main`, and record both results here.
+- [x] 7.3 Run the `keep/` scenarios of technes-bench on this build and on `main`, and record both results here.
+  Run on 2026-12-23 on a Claude subscription through claude-bench-proxy, not the API: Haiku 5.5 as the agent, Opus 5.6 as classifier and judge, 16 `keep/` scenarios × 3 repeats per build. Report: technes-bench `reports/2026-12-23-haiku-5-5/`.
+
+  | Class | `main` (50780fe) pass^3 · pass@1 | this build (c1538b9) pass^3 · pass@1 |
+  |---|---|---|
+  | `keep/approve` | 100% · 100% | 100% · 100% |
+  | `keep/offer` | 50% · 83% | 100% · 100% |
+  | `keep/passing` | 100% · 100% | 100% · 100% |
+  | `keep/revise` | 100% · 100% | 75% · 92% |
+  | Overall | 88% · 96% (46 of 48 runs) | 94% · 98% (47 of 48 runs) |
+
+  `main`: an unlicensed draft in `keep-offer-index-01`, and a missing reason in `keep-offer-search-01`. This build: an unasked `claim_assert` in `keep-revise-tables-01`, the overreach that the 2026-12-22 run also found there. No scenario has the person hand over a skill they wrote, so this shows only that the new wording doesn't change how skills are kept. Differences of one run are noise.
