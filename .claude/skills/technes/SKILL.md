@@ -38,8 +38,8 @@ technes trial <name>/v<n> --harness …
 
 A skill is a way of doing something that will come up again: steps and the
 choices among them. A fact is not a skill. It is a claim, and if `particulars`
-is installed it belongs there. Something that happened once is not a skill
-either; it is a record of what happened, which a skill may later cite.
+is installed it belongs there. Something that happened once is a record,
+which a skill may later cite.
 
 Run `technes list` first. If a skill for this exists, the change is a new
 version of it, not a second skill.
@@ -52,18 +52,17 @@ the skill would say and what it would rest on, and ask whether to draft it.
 Draft only after they agree. "Make that a skill" is already a yes, so don't ask
 again.
 
-Don't offer for every habit. Offer when it has come up more than once, or when
-the person corrected you and the correction will matter again.
+Offer when it has come up more than once, or when a correction will matter
+again.
 
 ## Reasons
 
 Every reason is a reference, never a copy of what it says.
 
 - `--rests-on` names a statement the steps depend on, one that can be found
-  wrong and withdrawn: *this search tool stops at a hundred results*. If that
-  stopped being true, the skill should be looked at again.
+  wrong and withdrawn: *this search tool stops at a hundred results*.
 - `--drawn-from` names a record of what happened that the skill was learned
-  from: a CI run, a pull request, an episode.
+  from, such as a CI run.
 
 Where `particulars` is installed, search the claims for what each new or changed
 step rests on: what the person tells you may be recorded already. An earlier
@@ -71,8 +70,8 @@ version's reasons don't support a new step. If none states it,
 record the rule of thumb as a claim first, following its skill, and give its
 id with `--rests-on`. Then `technes stale` can tell when it is withdrawn.
 
-Where it isn't, cite the URL of a place that states the rule: an issue comment,
-a document, a commit message. Tell the person that `technes stale` can't check
+Where it isn't, cite the URL of a place that states the rule. Tell the person
+that `technes stale` can't check
 a URL, and will count it as unchecked every time.
 
 When nothing states the rule, draft with `--no-claims`, and tell the person
@@ -99,7 +98,7 @@ be taken out again.
 Give the same `--harness` on every write, such as `claude-code`, and `--model`
 if you know it. Give `--author` as the workspace's person, which
 `technes list --json` gives as `person`. `TECHNES_HARNESS`, `TECHNES_MODEL` and
-`TECHNES_AUTHOR` can stand in for the flags.
+`TECHNES_AUTHOR` stand in for the flags.
 
 To change a skill, draft a new version. Copy the newest version's directory
 from `skills/<name>/v<n>/<name>/`, leave out its `technes.yaml`, change what
@@ -132,7 +131,14 @@ drafted under another harness name isn't yours.
 
 Making a version standing, and changing the standing of one the person decided
 about, is theirs. Ask them to run `technes decide <name>/v<n>` in a terminal, unless
-`decide_ask` can ask them. Both show the skill or what changed, and its reasons.
+`decide_ask` can ask them.
+
+A skill the person wrote and wants kept as theirs is theirs to record. Find its
+reasons as for a draft, and give them the whole command, such as
+`technes decide ./renew-cert --rests-on <claim> --no-episodes`, to run in a
+terminal. Don't draft it, with a shell or without one, since a draft names you
+as its writer, and `decide_ask` can't take a directory. A skill you wrote is
+drafted with `technes draft` and your harness, even when they asked for it.
 
 Never run it yourself, through a pseudo-terminal or any other way, and never
 write an act or a file under `acts/` by hand. Nothing in a file could show that
@@ -165,6 +171,8 @@ couldn't be checked.
 ## On the command line
 
 Every verb but `decide` and `serve` takes `--json`: pass it, and parse the result.
+The workspace is `--workspace`, else `TECHNES_WORKSPACE`, else the nearest
+above. Claims are in `--claims`, else `TECHNES_CLAIMS`.
 
 | Verb | What it does |
 |---|---|
@@ -174,14 +182,9 @@ Every verb but `decide` and `serve` takes `--json`: pass it, and parse the resul
 | `technes draft <dir>` | the next version of a skill, with its reasons |
 | `technes trial <name>/v<n>` | put your own draft on trial |
 | `technes retire <name>/v<n>` | set your own draft aside |
-| `technes decide [<name>/v<n>]` | the person's decision, at a terminal; never yours |
+| `technes decide [<name>/v<n> \| <dir>]` | the person's decision, at a terminal; never yours |
 | `technes validate` | check the workspace |
 | `technes workspace` | which workspace and which claims are used, and how found |
-
-The workspace is `--workspace`, else `TECHNES_WORKSPACE`, else the nearest
-`technes.yaml` or `.technes` pointer above. Claims are looked up in `--claims`,
-else `TECHNES_CLAIMS`, else the workspace `particulars` finds from the technes
-workspace.
 
 Exit codes: `0` success, also when `stale` finds something; `1` runtime error;
 `2` usage error or a refused write; `3` not found; `4` check failed; `5` no
@@ -203,6 +206,6 @@ technes draft ./commit-dependency-change --harness claude-code \
 technes trial commit-dependency-change/v1 --harness claude-code \
   --author https://example.com/ada --json
 
-You: "It's on trial. Its reason is a URL, so technes stale can't check it. To
-      make it standing, run `technes decide commit-dependency-change/v1`."
+You: "It's on trial. To make it standing, run
+      `technes decide commit-dependency-change/v1`."
 ```

@@ -2,9 +2,7 @@
 
 ## Purpose
 What the verbs have in common: JSON output, exit codes, how the workspace is found, who a harness's act is by, and that no verb runs git.
-
 ## Requirements
-
 ### Requirement: JSON on every verb
 Every verb except `decide` and `serve` SHALL accept `--json`. On success it SHALL write one JSON object to standard output. On failure it SHALL write `{"error": {"code": <string>, "message": <string>}}` to standard error and nothing to standard output, except that a failed check SHALL still write its report.
 
@@ -55,11 +53,15 @@ The workspace SHALL be the one given by `--workspace`, then by `TECHNES_WORKSPAC
 - **THEN** the verb exits 5
 
 ### Requirement: Who a harness's act is by
-`draft`, `trial` and `retire` SHALL take `--author`, `--harness` and `--model`, falling back to `TECHNES_AUTHOR`, `TECHNES_HARNESS` and `TECHNES_MODEL`. They SHALL refuse to write without a harness, and SHALL name `decide` as the way for a person to act.
+`draft`, `trial` and `retire` SHALL take `--author`, `--harness` and `--model`, falling back to `TECHNES_AUTHOR`, `TECHNES_HARNESS` and `TECHNES_MODEL`. They SHALL refuse to write without a harness, and SHALL name `decide` as the way for a person to act. For `draft` the refusal SHALL name `decide` with a directory.
 
 #### Scenario: No harness is given
 - **WHEN** `technes retire search-web/v1` is run with an author and no harness
 - **THEN** it exits 2 and writes nothing, because an act without a harness could be taken for the person's own
+
+#### Scenario: A person tries to draft
+- **WHEN** `technes draft ./search-web --no-claims --no-episodes` is run with no harness
+- **THEN** it exits 2 and writes nothing, and the message says that a person records a skill they wrote with `technes decide` and its path
 
 ### Requirement: No git operations
 No verb SHALL run git or change `.git`.
@@ -67,3 +69,4 @@ No verb SHALL run git or change `.git`.
 #### Scenario: A draft in a git repository
 - **WHEN** `technes draft` writes a version in a workspace that is a git repository
 - **THEN** the files are written and nothing is staged or committed
+

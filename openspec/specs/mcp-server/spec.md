@@ -204,6 +204,7 @@ The `draft` tool's description SHALL say:
 - with `based_on`, to give again the reasons for the steps that are kept, unless one was withdrawn, and that they don't support a new step;
 - that an empty `rests_on` is for when the model has looked and there is none;
 - what `rests_on` and `drawn_from` name, and never to invent a reason, copy what one says, or give a link that grants access;
+- that a skill the person wrote themselves, and wants kept as theirs, isn't for this tool, which would record the harness as its writer: the model gives them the `technes decide` command with the skill's path and its reasons, to run in a terminal, unless they would sooner have it drafted for them;
 - that a draft or a trial isn't the person's approval, which they give with `technes decide`.
 
 The server's instructions SHALL say the same in short, after any withdrawn reason. With `--read-only` they SHALL say that no tool changes a skill.
@@ -219,6 +220,10 @@ The server's instructions SHALL say the same in short, after any withdrawn reaso
 #### Scenario: A correction whose reason is recorded
 - **WHEN** the person corrects a step, a recorded claim states why, and the model has a tool that searches claims
 - **THEN** the description has told it to search for that claim before it drafts, and to name it in `rests_on` with the reasons for the steps it keeps
+
+#### Scenario: A procedure the person wrote
+- **WHEN** the person says "I wrote this up in ./renew-cert, keep it as mine" to a model that has only the server's tools
+- **THEN** the description has told it to give them the `technes decide ./renew-cert` command with its reason flags, and not to call `draft`
 
 ### Requirement: The skills reach the model before a tool is loaded
 For a client that doesn't declare the Skills extension, the server's instructions SHALL list the `standing` skills it serves, stale ones first and then in name order. Each SHALL be given with its `description` on one line, clipped to 150 characters, and a stale one SHALL be marked as resting on a withdrawn reason before its description, as in the `skill` tool's description. The list SHALL say that these are the person's standing practice, and ask the model to load one that fits a request with the technes `skill` tool before it acts.
