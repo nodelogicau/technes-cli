@@ -40,6 +40,17 @@ type Act struct {
 	By       claims.Source `json:"by"`
 	At       string        `json:"at"`
 	Policy   string        `json:"policy,omitempty"`
+	// First says that it is the first act about the version's files.
+	First bool `json:"-"`
+}
+
+// decisionOf gives the person's latest decision about a version, or nil.
+func decisionOf(v *validate.Version) *Act {
+	d := actOf(v.Decision)
+	if d != nil {
+		d.First = v.Decision == First(v)
+	}
+	return d
 }
 
 func actOf(a *validate.Act) *Act {
@@ -227,7 +238,7 @@ func (r *Reader) Show(v *validate.Version, history bool) *Shown {
 		Skill: v.Skill, Version: v.Number(), Profile: v.Profile, Digest: v.Digest, Standing: v.Standing,
 		Stale: len(with(reasons, claims.Withdrawn)) > 0, Person: r.Person,
 		Reasons: reasons, DrawnFrom: []claims.Reason{},
-		Decision: actOf(v.Decision), GivenBy: actOf(v.Latest), Drafted: actOf(First(v)), ChangedSince: changed(v),
+		Decision: decisionOf(v), GivenBy: actOf(v.Latest), Drafted: actOf(First(v)), ChangedSince: changed(v),
 		Supersedes: v.Supersedes, AdaptedFrom: v.AdaptedFrom, Newer: []Newer{},
 	}
 	for _, ref := range v.DrawnFrom {
@@ -362,7 +373,7 @@ func (r *Reader) StaleAmong(versions []*validate.Version) *Report {
 		s := StaleVersion{
 			Withdrawn: withdrawn, Skill: v.Skill, Standing: v.Standing,
 			Remaining: slices.DeleteFunc(slices.Clone(reasons), func(r claims.Reason) bool { return r.Status == claims.Withdrawn }),
-			Decision:  actOf(v.Decision), GivenBy: actOf(v.Latest), Whose: r.Person,
+			Decision:  decisionOf(v), GivenBy: actOf(v.Latest), Whose: r.Person,
 		}
 		stand := len(with(reasons, claims.Stands))
 		s.Reasons = Tally{len(reasons), stand, len(withdrawn), len(reasons) - stand - len(withdrawn)}

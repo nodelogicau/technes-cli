@@ -54,12 +54,17 @@ var done = map[string]string{
 	"drafted": "set it back to drafted", "trial": "put it on trial", "standing": "approved it", "retired": "retired it",
 }
 
-// Decided says whose decision an act is, when, and under which policy.
+// Decided says whose decision an act is, when, and under which policy. A first
+// act that gave the standing drafted isn't told as a return.
 func Decided(d *Act) string {
-	if d.Policy != "" {
-		return fmt.Sprintf("%s %s on %s, under the policy %s", Who(d.By), done[d.Standing], When(d.At), Line(d.Policy))
+	act := done[d.Standing]
+	if d.Standing == "drafted" && d.First {
+		act = "drafted it"
 	}
-	return fmt.Sprintf("%s %s on %s", Who(d.By), done[d.Standing], When(d.At))
+	if d.Policy != "" {
+		return fmt.Sprintf("%s %s on %s, under the policy %s", Who(d.By), act, When(d.At), Line(d.Policy))
+	}
+	return fmt.Sprintf("%s %s on %s", Who(d.By), act, When(d.At))
 }
 
 // Undecided says that the person hasn't decided, and who gave the standing.
