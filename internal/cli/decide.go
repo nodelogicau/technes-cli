@@ -90,7 +90,7 @@ func isPath(arg string, windows bool) bool {
 			return true // C:/x, C:x and /x are all outside a version's name
 		}
 	}
-	return filepath.IsAbs(arg) || arg == "." || arg == ".." || strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../")
+	return strings.HasPrefix(arg, "/") || arg == "." || arg == ".." || strings.HasPrefix(arg, "./") || strings.HasPrefix(arg, "../")
 }
 
 // decideOwn shows a skill the person wrote as the version it would become, and
