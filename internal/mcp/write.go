@@ -37,6 +37,7 @@ Before you call it:
 - Look for one that exists, in the skills that are listed and with the query of the technes ` + "`skill`" + ` tool. If one for this exists, draft a new version of it under the same name, not a second skill.
 - Look for the reasons before you name them. For each step that is new or changed, search the recorded claims for what it depends on, with any tool you have that searches claims, such as claim_find of particulars. What the person tells you may be recorded already. Name a claim you find only if the step depends on it. With based_on, give again the earlier version's reasons for the steps you keep, unless one was withdrawn; they don't support a new step.
 - Give reasons honestly. rests_on names a statement that the steps depend on and that could be withdrawn, such as a claim's id or the URL of the place that states it. drawn_from names a record of what happened, such as a run or a pull request. Each is a reference: never copy what it says, never invent one, and never give a link that grants access, such as one with a token in it. When you have looked and there is none, give [] and tell the person that the reason isn't recorded.
+- Leave a skill the person wrote to them. If they wrote it themselves and want it kept as theirs, don't call this tool, which would record this harness as its writer. Find its reasons as you would for a draft, and give them the whole command to run in a terminal, such as technes decide ./renew-cert --rests-on <claim> --no-episodes, with the skill's path and its reason flags (--rests-on or --no-claims, --drawn-from or --no-episodes). decide_ask can't take a directory. If they would sooner have you draft it, it is your draft.
 
 SKILL.md needs frontmatter with name, description, and metadata with technes: "technes/0.1". To change a few files of an earlier version, name it in based_on and give only the files that change, with the reasons again. dry_run checks the draft and writes nothing.
 
@@ -243,7 +244,7 @@ func (s *Server) draft(req *sdk.CallToolRequest, in draftInput) (any, error) {
 	if err := store.WriteFiles(dir, files); err != nil {
 		return nil, here(err)
 	}
-	r := store.DraftRequest{Dir: dir, RestsOn: in.RestsOn, DrawnFrom: in.DrawnFrom, AdaptedFrom: in.AdaptedFrom, Source: by}
+	r := store.DraftRequest{Dir: dir, RestsOn: in.RestsOn, DrawnFrom: in.DrawnFrom, AdaptedFrom: in.AdaptedFrom, Source: by, Standing: "drafted"}
 	if in.DryRun {
 		p, err := store.Preview(s.o.Root, s.o.Now, r)
 		if err != nil {

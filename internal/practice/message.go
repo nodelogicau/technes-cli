@@ -24,6 +24,8 @@ type Message struct {
 	Sections []Section `json:"sections"`
 	Choices  []Choice  `json:"choices"`
 	NotNow   string    `json:"not_now"` // what choosing nothing does
+	// Binding says what any answer means, when that needs saying.
+	Binding string `json:"binding,omitempty"`
 }
 
 // A Section is one part of a message. Text from a record is in quotation marks
@@ -68,12 +70,35 @@ func (m *Message) Text() string {
 		fmt.Fprintf(&b, "  %s (%s): %s\n", c.Label, c.Standing, c.Does)
 	}
 	fmt.Fprintf(&b, "  Not now: %s\n", m.NotNow)
+	if m.Binding != "" {
+		b.WriteString("\n" + m.Binding + "\n")
+	}
 	return b.String()
 }
 
 // Message builds what the person is shown about a version. It refuses one whose
 // files aren't those that an act could be about.
 func (r *Reader) Message(v *validate.Version) (*Message, error) {
+	files, err := r.files(v)
+	if err != nil {
+		return nil, err
+	}
+	return r.message(v, files, "")
+}
+
+// OwnMessage builds what the person is shown about a skill they wrote, before it
+// is a version. r reads the workspace with the version in place and no act about
+// it, as store.Preview gives it, and files are the version's, technes.yaml
+// included. from is the directory that the person named.
+func (r *Reader) OwnMessage(v *validate.Version, files []validate.File, from string) (*Message, error) {
+	if v.Digest == nil || validate.Digest(files) != *v.Digest || len(v.Acts) > 0 {
+		return nil, apperr.Refused("%s isn't a version that is yet to be written", v.Short())
+	}
+	return r.message(v, files, from)
+}
+
+// files gives a version's files, if they are those its digest covers.
+func (r *Reader) files(v *validate.Version) ([]validate.File, error) {
 	if err := store.Unchanged(v); err != nil {
 		return nil, err
 	}
@@ -85,12 +110,18 @@ func (r *Reader) Message(v *validate.Version) (*Message, error) {
 	if len(problems) > 0 || validate.Digest(files) != *v.Digest {
 		return nil, apperr.Refused("the files of %s changed while they were read; try again", v.Short())
 	}
+	return files, nil
+}
+
+// message builds a message from a version and its files. from is the directory
+// of a skill the person wrote, or empty for a version in place.
+func (r *Reader) message(v *validate.Version, files []validate.File, from string) (*Message, error) {
 	before, err := r.seenBefore(v)
 	if err != nil {
 		return nil, err
 	}
 
-	d := &deciding{r: r, v: v, reasons: r.reasons(v), used: r.Standing(v.Name())}
+	d := &deciding{r: r, v: v, from: from, reasons: r.reasons(v), used: r.Standing(v.Name())}
 	if d.used != nil && d.used != v {
 		if report := r.StaleAmong([]*validate.Version{d.used}); len(report.Stale) > 0 {
 			d.usedStale = &report.Stale[0]
@@ -117,6 +148,10 @@ func (r *Reader) Message(v *validate.Version) (*Message, error) {
 	add(SectionReasons, "Why it is done this way", d.why())
 	add(SectionDecided, "Who decided", d.decided())
 	m.Choices, m.NotNow = d.choices(), d.notNow()
+	if from != "" {
+		m.Binding = "Each of these answers is your decision, drafted included. After it, no harness can put " +
+			d.v.Short() + " on trial, retire it or set it back, though one can still draft the next version."
+	}
 	return m, nil
 }
 
@@ -148,6 +183,7 @@ func (r *Reader) seenBefore(v *validate.Version) (*seen, error) {
 type deciding struct {
 	r       *Reader
 	v       *validate.Version
+	from    string // the directory of a skill the person wrote, which isn't yet v
 	reasons []claims.Reason
 	// used is the skill's version in use, the newest standing one, or nil. It
 	// can be v.
@@ -307,6 +343,9 @@ func (d *deciding) files(files []validate.File) string {
 	if b.Len() == 0 {
 		return "  None.\n"
 	}
+	if d.from != "" {
+		return b.String() + "  They are in your directory " + Line(d.from) + "\n"
+	}
 	return b.String() + "  They are in " + Line(d.r.Dir(d.v)) + "\n"
 }
 
@@ -371,6 +410,13 @@ func (d *deciding) decided() string {
 		d.history(&b, d.used, d.usedStale)
 		b.WriteString("\n")
 	}
+	if d.from != "" {
+		// Nobody has acted about it, so there is no history to tell.
+		fmt.Fprintf(&b, "  %s: It would be the next version of %s, from %s.\n", d.v.Short(), Line(d.v.Name()), Line(d.from))
+		b.WriteString("    It records you as having written it, with no harness.\n")
+		b.WriteString("    If a harness wrote it, have the harness draft it instead: a version's first act says who wrote it.\n")
+		return b.String()
+	}
 	var own *StaleVersion
 	if report := d.r.StaleAmong([]*validate.Version{d.v}); len(report.Stale) > 0 {
 		own = &report.Stale[0]
@@ -388,9 +434,15 @@ func (d *deciding) history(b *strings.Builder, v *validate.Version, stale *Stale
 	}
 	fmt.Fprintf(b, "  %s: %s\n", v.Short(), standing)
 	line := func(format string, args ...any) { fmt.Fprintf(b, "    "+format+"\n", args...) }
-	if first := First(v); first == nil {
+	first := First(v)
+	// The person's own first act drafted the version and decided about it.
+	ownDraft := first != nil && first == v.Decision && first.Standing == "drafted" && first.Policy == ""
+	switch {
+	case first == nil:
 		line("No act says who drafted it.")
-	} else {
+	case ownDraft:
+		line("Drafted by you on %s, as your decision.", When(first.Timestamp))
+	default:
 		line("Drafted by %s on %s.", d.harness(first), When(first.Timestamp))
 	}
 	if last := v.Latest; last != nil && !last.Decision {
@@ -405,6 +457,9 @@ func (d *deciding) history(b *strings.Builder, v *validate.Version, stale *Stale
 	}
 	if v.Decision == nil {
 		line("You haven't decided about it.")
+		return
+	}
+	if ownDraft {
 		return
 	}
 	text := capital(byYou(actOf(v.Decision)))
@@ -460,8 +515,13 @@ func (d *deciding) choices() []Choice {
 		"retired":  {"Retire " + n, "Keep " + n + " retired"},
 		"drafted":  {"Set " + n + " back to a draft", "Keep " + n + " as a draft"},
 	}
+	answers := Answers
+	if d.from != "" {
+		labels["drafted"] = [2]string{"Add " + n + " as a draft"}
+		answers = OwnAnswers
+	}
 	var out []Choice
-	for _, standing := range Answers {
+	for _, standing := range answers {
 		keep := d.v.Is(standing)
 		out = append(out, Choice{standing, labels[standing][map[bool]int{true: 1}[keep]], d.does(standing, keep)})
 	}
@@ -486,7 +546,11 @@ func (d *deciding) does(standing string, keep bool) string {
 	case "retired":
 		say("%s is set aside. Its files and its history are kept.", short)
 	case "drafted":
-		say("%s is a draft, and isn't approved.", short)
+		if d.from != "" {
+			say("%s is added as a draft, and isn't approved.", short)
+		} else {
+			say("%s is a draft, and isn't approved.", short)
+		}
 	}
 	switch use := d.inUse(standing); {
 	case use == d.used && use == nil, keep && use == d.used:
@@ -514,6 +578,9 @@ func (d *deciding) does(standing string, keep bool) string {
 
 func (d *deciding) notNow() string {
 	s := "nothing is written, and nothing changes."
+	if d.from != "" {
+		s = "nothing is written, and " + d.v.Short() + " isn't added."
+	}
 	if d.stale() && (d.v.Is("standing") || d.v.Is("trial")) {
 		s += " " + d.v.Short() + " is still reported."
 	}

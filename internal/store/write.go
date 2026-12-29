@@ -84,9 +84,13 @@ type DraftRequest struct {
 	Dir                             string // an ordinary skill directory
 	RestsOn, DrawnFrom, AdaptedFrom []string
 	Source                          Source
+	Standing                        string // of the version's first act
+	// Check can refuse, given the workspace as it is under the lock and the
+	// version as it would be written. It may be nil.
+	Check func(w *validate.Workspace, skill, digest string) error
 }
 
-// Draft writes a skill as the next version of its name, with its drafted act.
+// Draft writes a skill as the next version of its name, with its first act.
 func Draft(root string, now func() time.Time, r DraftRequest) (*Written, error) {
 	files, name, err := readDraft(root, r.Dir)
 	if err != nil {
@@ -114,11 +118,17 @@ func Draft(root string, now func() time.Time, r DraftRequest) (*Written, error) 
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	dir, digest, err := assemble(stage, name, files, r, supersedes)
+	dir, digest, _, err := assemble(stage, name, files, r, supersedes)
 	if err != nil {
 		return nil, err
 	}
-	return write(w, at, fmt.Sprintf("%s/v%d/%s", name, n, name), digest, dir, "drafted", r.Source)
+	skill := fmt.Sprintf("%s/v%d/%s", name, n, name)
+	if r.Check != nil {
+		if err := r.Check(w, skill, digest); err != nil {
+			return nil, err
+		}
+	}
+	return write(w, at, skill, digest, dir, r.Standing, r.Source)
 }
 
 // A Previewed is the version that Draft would write now.
@@ -128,6 +138,13 @@ type Previewed struct {
 	Supersedes string // the version before it, or empty
 	Breaches   []validate.Finding
 	Warnings   []validate.Finding
+
+	// Version is the version as the validator reads it in Workspace, which is the
+	// workspace with the version in place and no act about it. Files are its
+	// files, technes.yaml included. Neither is there when there is a breach.
+	Version   *validate.Version
+	Files     []validate.File
+	Workspace *validate.Workspace
 }
 
 // Preview puts the next version together in the system's temporary directory and
@@ -158,41 +175,50 @@ func Preview(root string, now func() time.Time, r DraftRequest) (*Previewed, err
 		return nil, err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	dir, digest, err := assemble(stage, name, files, r, supersedes)
+	dir, digest, staged, err := assemble(stage, name, files, r, supersedes)
 	if err != nil {
 		return nil, err
 	}
 	out := &Previewed{Skill: fmt.Sprintf("%s/v%d/%s", name, n, name), Digest: digest, Supersedes: supersedes}
-	p, err := propose(w, at, out.Skill, digest, dir, "drafted", r.Source)
+	p, err := propose(w, at, out.Skill, digest, dir, r.Standing, r.Source)
 	if err != nil {
 		return nil, err
 	}
 	out.Breaches, out.Warnings = p.breaches, p.Warnings
-	if len(p.breaches) == 0 {
-		if err := p.effective(); err != nil {
-			return nil, err
-		}
+	if len(p.breaches) > 0 {
+		return out, nil
 	}
+	if err := p.effective(); err != nil {
+		return nil, err
+	}
+	// Read again without the act, which nobody has performed.
+	if out.Workspace, err = validate.Open(root, at, &validate.Proposed{Skill: out.Skill, Dir: dir}); err != nil {
+		return nil, err
+	}
+	if out.Version = out.Workspace.Find(out.Skill); out.Version == nil || out.Version.Digest == nil || *out.Version.Digest != digest {
+		return nil, apperr.Refused("%s would not be read as the version that was put together; run technes validate", out.Skill)
+	}
+	out.Files = staged
 	return out, nil
 }
 
 // assemble puts a version together under stage, its technes.yaml included, and
-// gives its directory and its digest.
-func assemble(stage, name string, files []validate.File, r DraftRequest, supersedes string) (dir, digest string, err error) {
+// gives its directory, its digest and its files as they were written.
+func assemble(stage, name string, files []validate.File, r DraftRequest, supersedes string) (dir, digest string, staged []validate.File, err error) {
 	files = append(files, validate.File{Path: Marker, Data: encodeReasons(r, supersedes), Mode: 0o644})
 	dir = filepath.Join(stage, "v", name)
 	if err := WriteFiles(dir, files); err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	// What was written is what the act names, whatever was read.
 	staged, problems, _, err := validate.Files(dir)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if len(problems) > 0 {
-		return "", "", apperr.Refused("the skill can't be a version: %s", strings.Join(problems, "; "))
+		return "", "", nil, apperr.Refused("the skill can't be a version: %s", strings.Join(problems, "; "))
 	}
-	return dir, validate.Digest(staged), nil
+	return dir, validate.Digest(staged), staged, nil
 }
 
 // WriteFiles writes a version's files under a directory. Of a file's mode it

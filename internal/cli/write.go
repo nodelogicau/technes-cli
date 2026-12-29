@@ -77,8 +77,9 @@ const (
 	envModel   = "TECHNES_MODEL"
 )
 
-// sourceFlags adds the flags for who a harness's act is by.
-func (a *app) sourceFlags(cmd *cobra.Command) func() (store.Source, error) {
+// sourceFlags adds the flags for who a harness's act is by. person says how the
+// person acts instead.
+func (a *app) sourceFlags(cmd *cobra.Command, person string) func() (store.Source, error) {
 	var s store.Source
 	cmd.Flags().StringVar(&s.Author, "author", "", "on whose behalf (default: $"+envAuthor+")")
 	cmd.Flags().StringVar(&s.Harness, "harness", "", "the software that performs the act; required (default: $"+envHarness+")")
@@ -90,7 +91,7 @@ func (a *app) sourceFlags(cmd *cobra.Command) func() (store.Source, error) {
 			}
 		}
 		if s.Harness == "" {
-			return s, apperr.Usage("no harness is given, and an act without one could be taken for the person's own. Set --harness or %s. A person acts with technes decide", envHarness)
+			return s, apperr.Usage("no harness is given, and an act without one could be taken for the person's own. Set --harness or %s. %s", envHarness, person)
 		}
 		return s, nil
 	}
@@ -104,9 +105,52 @@ func (a *app) emitWritten(w *store.Written, text string) error {
 	return a.emit(out, text)
 }
 
+// reasons are the flags that give a new version's reasons, or decline them.
+type reasons struct {
+	restsOn, drawnFrom, adaptedFrom []string
+	noClaims, noEpisodes            bool
+	cmd                             *cobra.Command
+}
+
+var reasonFlags = []string{"rests-on", "no-claims", "drawn-from", "no-episodes", "adapted-from"}
+
+func addReasons(cmd *cobra.Command) *reasons {
+	r := &reasons{cmd: cmd}
+	f := cmd.Flags()
+	f.StringArrayVar(&r.restsOn, "rests-on", nil, "a claim the skill relies on; repeat for more")
+	f.BoolVar(&r.noClaims, "no-claims", false, "the skill rests on no recorded claim")
+	f.StringArrayVar(&r.drawnFrom, "drawn-from", nil, "a record of something that happened, that the skill was learned from; repeat for more")
+	f.BoolVar(&r.noEpisodes, "no-episodes", false, "the skill was drawn from nothing that was recorded")
+	f.StringArrayVar(&r.adaptedFrom, "adapted-from", nil, "a skill this was made from and doesn't replace; repeat for more")
+	return r
+}
+
+// given says whether any of the flags was given.
+func (r *reasons) given() bool {
+	for _, name := range reasonFlags {
+		if r.cmd.Flags().Changed(name) {
+			return true
+		}
+	}
+	return false
+}
+
+// check refuses reasons that were forgotten or can't be written, and gives the
+// request they make.
+func (r *reasons) check(dir string) (store.DraftRequest, error) {
+	if err := given("--rests-on", "--no-claims", &r.restsOn, r.noClaims); err != nil {
+		return store.DraftRequest{}, err
+	}
+	if err := given("--drawn-from", "--no-episodes", &r.drawnFrom, r.noEpisodes); err != nil {
+		return store.DraftRequest{}, err
+	}
+	if err := practice.References("--adapted-from", &r.adaptedFrom); err != nil {
+		return store.DraftRequest{}, err
+	}
+	return store.DraftRequest{Dir: dir, RestsOn: r.restsOn, DrawnFrom: r.drawnFrom, AdaptedFrom: r.adaptedFrom}, nil
+}
+
 func (a *app) draftCmd() *cobra.Command {
-	var restsOn, drawnFrom, adaptedFrom []string
-	var noClaims, noEpisodes bool
 	cmd := &cobra.Command{
 		Use:   "draft <dir> (--rests-on <ref>... | --no-claims) (--drawn-from <ref>... | --no-episodes)",
 		Short: "Write a skill as the next version of its name, with its reasons",
@@ -119,37 +163,28 @@ claim the skill relies on, and --drawn-from a record of something that happened.
 An empty list has to be asked for, with --no-claims or --no-episodes.`,
 		Args: cobra.ExactArgs(1),
 	}
-	source := a.sourceFlags(cmd)
+	source := a.sourceFlags(cmd, "A person records a skill they wrote with technes decide and its path, such as technes decide ./<dir>, at a terminal")
+	reasons := addReasons(cmd)
 	cmd.RunE = run(func(args []string) error {
 		by, err := source()
 		if err != nil {
 			return err
 		}
-		if err := given("--rests-on", "--no-claims", &restsOn, noClaims); err != nil {
-			return err
-		}
-		if err := given("--drawn-from", "--no-episodes", &drawnFrom, noEpisodes); err != nil {
-			return err
-		}
-		if err := practice.References("--adapted-from", &adaptedFrom); err != nil {
+		r, err := reasons.check(args[0])
+		if err != nil {
 			return err
 		}
 		root, err := a.findWorkspace()
 		if err != nil {
 			return err
 		}
-		w, err := store.Draft(root, a.Now, store.DraftRequest{Dir: args[0], RestsOn: restsOn, DrawnFrom: drawnFrom, AdaptedFrom: adaptedFrom, Source: by})
+		r.Source, r.Standing = by, "drafted"
+		w, err := store.Draft(root, a.Now, r)
 		if err != nil {
 			return err
 		}
 		return a.emitWritten(w, fmt.Sprintf("Drafted %s at skills/%s.\n", w.Version.Short(), w.Version.Skill))
 	})
-	f := cmd.Flags()
-	f.StringArrayVar(&restsOn, "rests-on", nil, "a claim the skill relies on; repeat for more")
-	f.BoolVar(&noClaims, "no-claims", false, "the skill rests on no recorded claim")
-	f.StringArrayVar(&drawnFrom, "drawn-from", nil, "a record of something that happened, that the skill was learned from; repeat for more")
-	f.BoolVar(&noEpisodes, "no-episodes", false, "the skill was drawn from nothing that was recorded")
-	f.StringArrayVar(&adaptedFrom, "adapted-from", nil, "a skill this was made from and doesn't replace; repeat for more")
 	return cmd
 }
 
@@ -181,7 +216,7 @@ decide. One that another harness or author wrote needs --on-request, which says
 that the person asked for this.`,
 		Args: cobra.ExactArgs(1),
 	}
-	source := a.sourceFlags(cmd)
+	source := a.sourceFlags(cmd, "A person acts with technes decide")
 	cmd.Flags().BoolVar(&onRequest, "on-request", false, "the person asked for this, so the version can be one that somebody else wrote")
 	cmd.RunE = run(func(args []string) error {
 		by, err := source()

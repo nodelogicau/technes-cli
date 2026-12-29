@@ -83,7 +83,7 @@ version's digest, and one naming another workspace is replaced only with
 | `draft <dir>` | Copies a skill in as the next version of its name, with its reasons. |
 | `trial <name>/v<n>` | Puts a version that this harness drafted on trial. |
 | `retire <name>/v<n>` | Sets one aside. Its files and acts are kept. |
-| `decide [<name>/v<n>]` | Shows the person a version and asks for their decision. |
+| `decide [<name>/v<n> \| <dir>]` | Shows the person a version, or a skill they wrote, and asks for their decision. |
 | `list [--all]` | Lists skills with their standing. |
 | `show <name>[/v<n>] [--history]` | Says what a version rests on and, apart from that, who decided about it. |
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
@@ -150,8 +150,31 @@ who typed. A program can fake a terminal or write the file itself, and nothing i
 a file can show that an act was really yours. Review the acts in a change as you
 would review code.
 
+**A skill you wrote.** To record a procedure of your own, such as a certificate
+renewal that comes round once a year, give `decide` its directory as a path, with
+its reasons given or declined as for `draft`:
+
+```
+technes decide ./renew-cert --no-claims --no-episodes
+```
+
+It shows the skill as the next version of its name, with what changed since the
+version you last decided about, and asks for its standing: `standing`, `trial` or
+`drafted`. The answer writes the version and one act by you, with no harness, so
+you are recorded as having written it. Nothing is put in the workspace before you
+answer, and if the files change while you read, nothing is written. A path is
+written with `./`, `../` or from the root, so that `search-web/v1` is always a
+version.
+
+Every answer is a decision, `drafted` included. No harness can then put that
+version on trial or retire it, though one can still draft the next version. A
+version you left `drafted` isn't asked about again: run `technes decide
+renew-cert/v1` when you want to decide. A skill that a harness wrote is for the
+harness to draft, since a version's first act says who wrote it.
+
 In Claude Desktop you can also decide in the conversation: see
-[Deciding in the conversation](#deciding-in-the-conversation).
+[Deciding in the conversation](#deciding-in-the-conversation). The view takes
+versions only, not a directory.
 
 ### A reason is withdrawn
 

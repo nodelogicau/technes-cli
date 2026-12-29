@@ -12,6 +12,10 @@ import (
 // Answers are the standings that a person can give a version.
 var Answers = []string{"standing", "trial", "retired", "drafted"}
 
+// OwnAnswers are the standings that a person can give a skill they wrote, as it
+// becomes a version. One set aside at once needn't be written.
+var OwnAnswers = []string{"standing", "trial", "drafted"}
+
 // Seen is what a version was when the person was shown it. Their answer is
 // about that, and nothing else.
 type Seen struct {

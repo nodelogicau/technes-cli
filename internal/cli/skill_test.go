@@ -296,7 +296,9 @@ func TestSkillNamesWhatExists(t *testing.T) {
 // skill-distribution: decide is only ever something the person runs.
 func TestSkillLeavesDecideToThePerson(t *testing.T) {
 	for _, code := range skillCode(string(skill.Core().Body())) {
-		if strings.HasPrefix(strings.TrimSpace(code), "technes decide") && !strings.Contains(code, "never yours") && strings.Contains(code, "--") {
+		// A command with a path is one the person is given, for a skill they wrote.
+		if strings.HasPrefix(strings.TrimSpace(code), "technes decide") && !strings.Contains(code, "never yours") && strings.Contains(code, "--") &&
+			!strings.HasPrefix(strings.TrimSpace(code), "technes decide ./") {
 			t.Errorf("the skill runs decide: %q", code)
 		}
 	}
