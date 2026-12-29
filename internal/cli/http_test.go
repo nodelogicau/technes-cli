@@ -54,11 +54,17 @@ var listening = regexp.MustCompile(`at (127\.0\.0\.1:\d+)/mcp`)
 // serve starts a server on the workspace, and stops it when the test ends.
 func (e *env) serve(token string) *server {
 	e.t.Helper()
+	return e.serveWith(token, mcp.Options{})
+}
+
+// serveWith is serve with options beside those that every server here has.
+func (e *env) serveWith(token string, opts mcp.Options) *server {
+	e.t.Helper()
 	s := &server{token: token, done: make(chan error, 1), stderr: &lockedBuffer{}, client: e.client}
 	a := &app{Env: e.env(io.Discard, s.stderr)}
 	ctx, stop := context.WithCancel(context.Background())
 	s.stop = stop
-	opts := mcp.Options{Root: e.root, Version: version, Now: a.Now}
+	opts.Root, opts.Version, opts.Now = e.root, version, a.Now
 	go func() { s.done <- a.serveHTTP(ctx, opts, "127.0.0.1:0", token, true, true) }()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if m := listening.FindStringSubmatch(s.stderr.String()); m != nil {
@@ -255,6 +261,50 @@ func TestLoopbackWithoutAToken(t *testing.T) {
 	if _, err := s.connect(t, ""); err != nil {
 		t.Errorf("a client on loopback without a token: %v", err)
 	}
+}
+
+// --- http-serving: Asking over HTTP needs a token ---
+
+func TestAskingOnLoopbackWithoutAToken(t *testing.T) {
+	e := newEnv(t) // with no workspace, so it is refused before one is looked for
+	for _, addr := range []string{"127.0.0.1:0", "localhost:0", ":0"} {
+		r := e.in("serve", "--mcp", "--http", addr, "--ask-over-http")
+		if r.exit != 2 || r.out != "" || strings.Contains(r.err, "serving") {
+			t.Errorf("%s: %+v", addr, r)
+		}
+		has(t, r.err, EnvHTTPToken, "--http-token-file")
+	}
+	has(t, e.ok("serve", "--help"), "holds the token can decide as the workspace's person")
+}
+
+func TestAnAnswerWithoutTheToken(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.draft("a", "Do it.", c1)
+	s := e.asking()
+	state := open(t, s.session(t), "a/v1").State
+	before := snapshot(t, e.root)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"decide_ask_answer","arguments":{"state":"` + state + `","standing":"standing"}}}`
+	for _, token := range []string{"", "wrong"} {
+		req, err := http.NewRequest(http.MethodPost, s.base+"/mcp", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("token %q: %d", token, resp.StatusCode)
+		}
+	}
+	same(t, before, snapshot(t, e.root))
 }
 
 // --- http-serving: Readiness and other paths ---
@@ -496,5 +546,22 @@ func TestRESTOnStdio(t *testing.T) {
 			t.Errorf("%s: %+v", args, r)
 		}
 		has(t, r.err, part)
+	}
+}
+
+func TestAskingOverHTTPWithTheWrongFlags(t *testing.T) {
+	e := newEnv(t) // with no workspace, so each is refused before one is looked for
+	e.vars[EnvHTTPToken] = "s3cret"
+	for args, parts := range map[string][]string{
+		"serve --mcp --ask-over-http":                                {"--ask-over-http", "--http"},
+		"serve --api --http 127.0.0.1:0 --ask-over-http":             {"--ask-over-http", "--mcp"},
+		"serve --mcp --http 127.0.0.1:0 --ask-over-http --no-ask":    {"--ask-over-http", "--no-ask"},
+		"serve --mcp --http 127.0.0.1:0 --ask-over-http --read-only": {"--ask-over-http", "--read-only"},
+	} {
+		r := e.in(strings.Fields(args)...)
+		if r.exit != 2 || r.out != "" {
+			t.Errorf("%s: %+v", args, r)
+		}
+		has(t, r.err, parts...)
 	}
 }
