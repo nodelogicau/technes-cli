@@ -19,6 +19,9 @@ click, and in none of them could the model see the tools behind it.
 - **An answer is accepted in any session of the server that asked**, not only in
   the session where the view was opened.
 - **Refusals over HTTP say where to run `technes decide`**: where the workspace is.
+- **`decide_ask` no longer tells the model that the person has been shown the view**,
+  over stdio too. It says that the client was asked to show it, and names `technes
+  decide` in case it didn't appear.
 - **The README's table of checked clients** has the spike's results.
 
 ## Capabilities
@@ -40,7 +43,7 @@ None.
   (`canShowView`, the refusals, the instructions, and where the signing key is
   made). The view, `decide.html`, doesn't change.
 - **Docs:** `serve`'s help and the README.
-- **Not affected:** stdio, the Desktop extension, the format, and every tool the
+- **Not affected:** stdio, apart from the text of `decide_ask`'s result, the Desktop extension, the format, and every tool the
   model can call.
 - **Hosting:** the `memory-workers` gateway doesn't serve technes yet. Turning this
   on there is separate work in that repository (see the design's open questions).

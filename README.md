@@ -89,7 +89,7 @@ version's digest, and one naming another workspace is replaced only with
 | `stale [--all]` | Reports the skills that rest on a withdrawn claim. |
 | `index [--check]` | Rebuilds or checks the index. |
 | `validate [path]` | Checks a skill or a workspace. See [docs/validator.md](docs/validator.md). |
-| `serve --mcp [--read-only] [--no-ask] [--harness H] [--trial] [--api] [--http ADDR]` | Serves the standing skills to an MCP client, over stdio or HTTP, with tools to draft and try one, and read-only views over HTTP. |
+| `serve --mcp [--read-only] [--no-ask] [--harness H] [--trial] [--api] [--http ADDR [--ask-over-http]]` | Serves the standing skills to an MCP client, over stdio or HTTP, with tools to draft and try one, and read-only views over HTTP. |
 | `workspace` | Says which workspace is used, how it was found, and where its claims are. |
 | `workspace pointer [dir] [--at D] [--force]` | Writes a `.technes` pointer to a workspace. |
 | `skill show\|install` | Shows or installs the skill that teaches an agent to use technes. |
@@ -297,17 +297,20 @@ to a client that declares MCP Apps. It writes nothing if the files, the standing
 person or anything else in the message changed while the view was open: it then
 offers to look again. Afterwards the view tells the model what you chose.
 
-This works over stdio only. Over HTTP, in any other client, and with
+This works over stdio, and over HTTP
+[if you turn it on](#asking-over-http). In any other client, and with
 `serve --mcp --no-ask`, `decide_ask` refuses and names `technes decide`. It relies on
 the client keeping the view's tools from its model. One that declares MCP Apps and
-doesn't do that would let the model decide, so use `--no-ask` there.
+doesn't do that would let the model decide, so use `--no-ask` there, or leave out
+`--ask-over-http`.
 
 Clients checked:
 
 | Client | What happens |
 |---|---|
 | Claude Desktop 19.39161.7, December 2026 | The view is shown, over a second connection that Desktop opens for it, and a click writes the person's act, with no harness. The model doesn't see the view's tools, and it knows the answer afterwards. With `intentions`, whose view works the same way, Desktop also refused a model's call to such a tool. |
-| Any client over HTTP, such as claude.ai | Not offered. |
+| Claude on the web, Claude Desktop 20.3155.2 and Claude on a phone, over a remote connector, 29 December 2026 | With `--ask-over-http`, the view is shown and a click writes the person's act, with no harness. The model doesn't see the view's tools. Told to call them by name, it got "No such tool available" from the client in each, and no call reached the server. On Desktop, which was running when the connector was added, the view didn't appear until Desktop was restarted. |
+| Claude Code in a terminal, over the same connector, 29 December 2026 | It doesn't declare MCP Apps, so `decide_ask` refuses and the view's tools aren't listed. |
 
 ### Claude Desktop
 
@@ -360,7 +363,8 @@ other memory CLIs do, so a hosted deployment can start each of them the same way
   requests addressed to loopback, which stops DNS rebinding.
 - **Writing.** The `draft`, `trial` and `retire` tools are on unless
   `--read-only` is given. Give `--harness` only when every client is the same one.
-  `decide_ask` always refuses: you decide with `technes decide`.
+  `decide_ask` refuses unless `--ask-over-http` is given: you decide with
+  `technes decide`, in a terminal where the workspace is.
 - **Readiness.** `GET /healthz` answers `{"status":"ok","version":…}` without
   the token. Every other path is 404.
 - **Sessions.** Each session's instructions are worked out when it starts, so a
@@ -368,6 +372,29 @@ other memory CLIs do, so a hosted deployment can start each of them the same way
 - **Shutdown.** On SIGTERM or SIGINT the server stops accepting connections,
   lets calls in flight finish for up to 30 seconds, and exits 0.
 - **TLS** is left to a proxy in front.
+
+#### Asking over HTTP
+
+```
+TECHNES_HTTP_TOKEN=… technes serve --mcp --http :8080 --ask-over-http --workspace /data/practice
+```
+
+With `--ask-over-http`, [`decide_ask`](#deciding-in-the-conversation) shows its view
+over HTTP too, to a client that declares MCP Apps. It is for a workspace on a server,
+where you may have only Claude on the web or a phone.
+
+- **The token stands for you.** Whoever holds it can decide as the workspace's
+  person, with a script as well as with the view. Use this only for a server that you
+  alone use, and don't let a proxy add the token for anybody else. It is needed on
+  loopback too: without one the server doesn't start.
+- **The client keeps the tools from its model**, as over stdio. The table above says
+  which clients were checked, and what wasn't seen.
+- **If the server stops while the view is open**, your answer is refused and nothing
+  is written. The view offers to look again. The same happens if the answer reaches
+  another instance of the server.
+- It can't be given with `--no-ask` or `--read-only`.
+
+#### Read-only views
 
 `--api` (which needs `--http`) adds read-only views under `/api/v1/` on the same
 listener, for an app that needs no model. Each body has the value of a verb's

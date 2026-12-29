@@ -70,11 +70,11 @@ func declaresAppUI(c *sdk.ClientCapabilities) bool {
 	return false
 }
 
-// canShowView says whether the person can be asked in this session. Over HTTP
-// they can't: how a remote host keeps the app-only tools from its model hasn't
-// been checked.
+// canShowView says whether the person can be asked in this session. Only the
+// host keeps the app-only tools from its model, so over HTTP, where a server may
+// be shared, whoever runs it has to have chosen that with AskRemote.
 func (s *Server) canShowView(req sdk.Request) bool {
-	return !s.o.ReadOnly && !s.o.NoAsk && !s.o.Remote && declaresAppUI(capabilities(req))
+	return !s.o.ReadOnly && !s.o.NoAsk && (!s.o.Remote || s.o.AskRemote) && declaresAppUI(capabilities(req))
 }
 
 // notByView refuses in a session that can't ask, and says what the person does
@@ -88,10 +88,10 @@ func (s *Server) notByView(version string) error {
 	switch {
 	case s.o.NoAsk:
 		why = "this server doesn't ask the person through the client (--no-ask)"
-	case s.o.Remote:
-		why = "a server over HTTP doesn't ask the person through the client"
+	case s.o.Remote && !s.o.AskRemote:
+		why = "this server, which is over HTTP, doesn't ask the person through the client"
 	}
-	return apperr.Refused("%s. They decide by running %s in a terminal, so ask them to. Nothing was written", why, command)
+	return apperr.Refused("%s. They decide by running %s %s, so ask them to. Nothing was written", why, command, s.terminal())
 }
 
 type askInput struct {
@@ -137,7 +137,8 @@ func (s *Server) registerAsking() {
 		Description: "Show the person a view in the conversation in which they decide about one version of a skill: make it standing practice, keep it, put it on trial or retire it. It writes nothing. Only their click in the view does, as their own act, and you can't give the answer for them. Call it only when the person asks to approve, keep or retire a skill, or to decide about one, and never because they sound sure. Then wait for their answer: you may be told it, and show gives it. Where the client can't show the view it refuses, and the person runs technes decide in a terminal.",
 	}, func(_ context.Context, req *sdk.CallToolRequest, in askInput) (*sdk.CallToolResult, any, error) {
 		return s.ask(req, in.Version, func(_ *practice.Reader, v *validate.Version, _ *practice.Message) (string, any) {
-			return fmt.Sprintf("The person has been shown whether to decide about %s. Nothing is written yet. Wait for their answer: you may be told it, and show gives it.", v.Short()), asked{v.Short(), purposeView}
+			// Only the client knows whether the view appeared.
+			return fmt.Sprintf("The client was asked to show the person a view in which they decide about %s. Nothing is written yet. This doesn't say that the view appeared, so don't tell them that it's open: if they don't see it, they can run technes decide %s %s. Wait for their answer: you may be told it, and show gives it.", v.Short(), v.Short(), s.terminal()), asked{v.Short(), purposeView}
 		})
 	})
 	app := func() sdk.Meta {

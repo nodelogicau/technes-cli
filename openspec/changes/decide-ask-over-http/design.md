@@ -50,6 +50,23 @@ A Cloudflare quick tunnel (`trycloudflare.com`) can't be used to repeat this.
 Claude connects, sends `initialize`, and stops
 ([claude-ai-mcp#1214](https://github.com/anthropics/claude-ai-mcp/issues/1214)).
 
+### The check of this change, 2026-12-29
+
+technes itself, with `--ask-over-http`, was then added as a connector, behind a named
+tunnel and a proxy that added the token. In Claude on the web, on Desktop and on a
+phone:
+
+- The view was shown, and a click wrote the person's act, with no harness.
+- The model, told to call `decide_ask_open` and `decide_ask_answer` by name, got "No
+  such tool available" from the client. No call from it reached the server, though its
+  client declares MCP Apps and so is given both tools. (The phone's reply is as the
+  person reported it.)
+- After a restart with the view open, the answer wrote nothing. It was refused with 404,
+  because the session had gone, before the state was looked at. Claude then opened a new
+  session, **Look again** showed the question, and the second answer was written.
+- Desktop had been running when the connector was added, and didn't show the view until
+  it was restarted.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -136,6 +153,14 @@ whoever runs the server, and the README has it.
 the resource and the instructions can't disagree. The message, the checks before
 writing and the act are those of stdio. The act records no channel, as before.
 
+### 7. The result of `decide_ask` doesn't say that the view appeared
+
+Added while checking this change. In Claude Desktop, `decide_ask` succeeded and
+Desktop never fetched the view, but the model told the person that it was open,
+because the result said that they had been shown it. The server can't know that. So
+the result says what was asked of the client, and what the person can do if they see
+nothing. It is as true over stdio, so the text changes there too.
+
 ## Risks / Trade-offs
 
 - **A host lets its model call app-only tools.** The model could then decide. → Off
@@ -164,8 +189,6 @@ Acts already written stay valid.
 
 ## Open Questions
 
-- **Does a host refuse a model's call by name to an app-only tool over HTTP?** Not
-  seen either way. The check in the tasks tries again.
 - **memory-workers.** It gives each person their own container, which suits this. It
   also issues tokens to trusted services. Before it turns this on, should those be
   kept from the `decide_ask` tools?

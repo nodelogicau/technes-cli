@@ -5,7 +5,8 @@
 // a skill, tries it and sets its own aside, as the verbs do. No tool that the
 // model can call writes the person's decision: every act written by one names a
 // harness, and none makes a version standing. The one other write is the
-// person's own answer, in the view that decide_ask shows.
+// person's own answer, in the view that decide_ask shows. Over HTTP that view is
+// shown only with AskRemote.
 package mcp
 
 import (
@@ -33,10 +34,16 @@ type Options struct {
 	Version string // the tool's
 	Now     func() time.Time
 
-	ReadOnly bool   // leave out the tools that write
-	Harness  string // who acts are by; empty for the name each client gives
-	NoAsk    bool   // don't ask the person through the client
-	Remote   bool   // served over HTTP, where the person isn't asked either
+	ReadOnly  bool   // leave out the tools that write
+	Harness   string // who acts are by; empty for the name each client gives
+	NoAsk     bool   // don't ask the person through the client
+	Remote    bool   // served over HTTP, where the person is asked only with AskRemote
+	AskRemote bool   // ask the person through the client over HTTP too
+
+	// StateKey signs what the decision view answers with. Servers that share it
+	// take each other's states, as the sessions of one process have to. Without
+	// one, a server makes its own.
+	StateKey []byte
 }
 
 // A Server serves one workspace.
@@ -64,7 +71,10 @@ type texts struct {
 // New makes a server. Its instructions and the skill tool's index are worked
 // out now, from one report, for each kind of client; everything else is read when it is asked for.
 func New(o Options) (*Server, error) {
-	s := &Server{o: o, stateKey: newStateKey()}
+	s := &Server{o: o, stateKey: o.StateKey}
+	if len(s.stateKey) == 0 {
+		s.stateKey = NewStateKey()
+	}
 	if err := s.opening(); err != nil {
 		return nil, err
 	}
@@ -288,7 +298,7 @@ func (s *Server) instructions(r *practice.Reader, versions []*validate.Version, 
 	}
 	b.WriteString(" The staleness tool gives withdrawn reasons as they are now. The show tool says what a skill rests on and who decided about it: who recorded a reason and who approved the skill are different things.\n")
 	if s.o.ReadOnly {
-		b.WriteString("No tool here changes a skill or its standing. If the person asks for a skill to be approved, kept or retired, say that they do it themselves, by running technes decide in a terminal.\n")
+		b.WriteString("No tool here changes a skill or its standing. If the person asks for a skill to be approved, kept or retired, say that they do it themselves, by running technes decide " + s.terminal() + ".\n")
 		return b.String()
 	}
 	b.WriteString("\nThe draft tool writes the next version of a skill. Offer first, and draft once the person agrees or if they have asked. If a skill for it exists, draft a new version of that one, not a second skill. Before you name its reasons, search the recorded claims for what each new or changed step depends on, if you have a tool that does, and give again the reasons for the steps you keep. Name in rests_on and drawn_from what it really rests on and was learned from: never invent a reason, copy what one says, or give a link that grants access. A skill the person wrote and wants kept as theirs isn't for the draft tool, which would record you as its writer: find its reasons, and give them the technes decide command with its path and reason flags, such as technes decide ./renew-cert --no-claims --no-episodes, to run in a terminal. The trial and retire tools are for versions that you drafted. None of this is the person's approval, and ")
@@ -296,9 +306,18 @@ func (s *Server) instructions(r *practice.Reader, versions []*validate.Version, 
 	if c.view {
 		b.WriteString("you can't give it: " + asked + "call decide_ask with the version, which shows them a view to answer in. Call it only when they ask to decide, never because they sound sure. Then wait. If you aren't told what they answered, read it with show. They can also run technes decide in a terminal.\n")
 	} else {
-		b.WriteString("no tool here gives it: " + asked + "say that they do it themselves, by running technes decide in a terminal.\n")
+		b.WriteString("no tool here gives it: " + asked + "say that they do it themselves, by running technes decide " + s.terminal() + ".\n")
 	}
 	return b.String()
+}
+
+// terminal says where the person runs technes decide. The workspace of a server
+// over HTTP may be on another machine than theirs.
+func (s *Server) terminal() string {
+	if s.o.Remote {
+		return "in a terminal where the workspace is"
+	}
+	return "in a terminal"
 }
 
 func clip(s *string) {

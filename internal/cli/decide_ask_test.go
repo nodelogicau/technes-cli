@@ -13,6 +13,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/nodelogicau/technes-cli/internal/mcp"
 	"github.com/nodelogicau/technes-cli/internal/practice"
 )
 
@@ -30,6 +31,15 @@ func (e *env) viewing(args ...string) *sdk.ClientSession {
 	e.views = true
 	defer func() { e.views = false }()
 	return e.connect(args...)
+}
+
+// asking is technes serve --mcp --http --ask-over-http, for clients that can show
+// the view, as Claude on the web does.
+func (e *env) asking() *server {
+	e.t.Helper()
+	s := e.serveWith("s3cret", mcp.Options{AskRemote: true})
+	s.views = true
+	return s
 }
 
 // structured calls a tool that has to answer, and reads its structured content.
@@ -242,7 +252,7 @@ func TestThePersonDecidesInTheView(t *testing.T) {
 	if err != nil || r.IsError {
 		t.Fatalf("%v %+v", err, r)
 	}
-	has(t, r.Content[0].(*sdk.TextContent).Text, "The person has been shown whether to decide about search-web/v1", "Wait for their answer")
+	has(t, r.Content[0].(*sdk.TextContent).Text, "The client was asked to show the person a view in which they decide about search-web/v1", "doesn't say that the view appeared", "technes decide search-web/v1 in a terminal. ", "Wait for their answer")
 	data, _ := json.Marshal(r)
 	hasNot(t, string(data), "state", "Statement 1")
 
@@ -337,7 +347,119 @@ func TestAStateThatTheServerDidntIssue(t *testing.T) {
 	e.refuses(cs, "decide_ask", map[string]any{"version": "a"}, "name one as <name>/v<n>")
 }
 
+func TestTheAnswerComesInAnotherSession(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.draft("a", "Do it.", c1)
+	s := e.asking()
+	a := open(t, s.session(t), "a/v1")
+	other := s.session(t)
+	var got struct{ Outcome string }
+	structured(t, other, "decide_ask_answer", map[string]any{"state": a.State, "standing": "standing"}, &got)
+	if got.Outcome != "The person made a/v1 standing." {
+		t.Errorf("%+v", got)
+	}
+	acts := e.acts()
+	if last := acts[len(acts)-1]; len(acts) != 2 || last.Standing != "standing" || last.Source.Author != ada || last.Source.Harness != "" {
+		t.Errorf("%+v", acts)
+	}
+	// It can't be used twice, in either session.
+	e.refuses(other, "decide_ask_answer", map[string]any{"state": a.State, "standing": "retired"}, "changed after it was shown")
+	e.refuses(s.session(t), "decide_ask_answer", map[string]any{"state": a.State, "standing": "retired"}, "changed after it was shown")
+	e.clean()
+}
+
+func TestTheServerRestartedWhileTheViewWasOpen(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.draft("a", "Do it.", c1)
+	first := e.asking()
+	state := open(t, first.session(t), "a/v1").State
+	if err := first.shutdown(t); err != nil {
+		t.Fatal(err)
+	}
+	e.refuses(e.asking().session(t), "decide_ask_answer", map[string]any{"state": state, "standing": "standing"}, "nothing was written", "Look again")
+}
+
 // --- mcp-server ---
+
+// Over HTTP with --ask-over-http, all is as over stdio.
+func TestAskingOverHTTPIsAsOverStdio(t *testing.T) {
+	e := approved(t, "a", c1)
+	e.retract(c1, "2026-12-14T10:00:00Z", "Gone.")
+	e.draft("a", "Do it better.", c2)
+	stdio, http := e.viewing(), e.asking().session(t)
+
+	if a, b := stdio.InitializeResult().Instructions, http.InitializeResult().Instructions; a != b {
+		t.Errorf("the instructions over stdio:\n%s\nand over HTTP:\n%s", a, b)
+	}
+	asJSON := func(v any) string {
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if a, b := tools(t, stdio), tools(t, http); a["decide_ask_answer"] == nil || asJSON(a) != asJSON(b) {
+		t.Errorf("the tools over stdio:\n%s\nand over HTTP:\n%s", asJSON(a), asJSON(b))
+	}
+	view := func(cs *sdk.ClientSession) string {
+		list, err := cs.ListResources(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := cs.ReadResource(context.Background(), &sdk.ReadResourceParams{URI: "ui://technes/decide.html"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return asJSON(list.Resources) + asJSON(r.Contents)
+	}
+	if a, b := view(stdio), view(http); a != b || !strings.Contains(a, "ui://technes/decide.html") {
+		t.Errorf("the resources over stdio:\n%s\nand over HTTP:\n%s", a, b)
+	}
+	for _, version := range []string{"a/v1", "a/v2"} {
+		if a, b := asJSON(open(t, stdio, version).Message), asJSON(open(t, http, version).Message); a != b {
+			t.Errorf("%s over stdio:\n%s\nand over HTTP:\n%s", version, a, b)
+		}
+	}
+
+	// Only where to run technes decide differs in what the model is told.
+	for cs, where := range map[*sdk.ClientSession]string{stdio: "in a terminal. ", http: "in a terminal where the workspace is. "} {
+		got, isErr := call(t, cs, "decide_ask", map[string]any{"version": "a/v2"})
+		if isErr {
+			t.Error(got)
+		}
+		has(t, got, "technes decide a/v2 "+where)
+	}
+
+	// The same question answered over each, from the same workspace.
+	before := snapshot(t, e.root)
+	answer := func(cs *sdk.ClientSession) (result, act string) {
+		var got map[string]any
+		structured(t, cs, "decide_ask_answer", map[string]any{"state": open(t, cs, "a/v2").State, "standing": "standing"}, &got)
+		for _, f := range added(before, snapshot(t, e.root)) {
+			if strings.HasPrefix(filepath.Base(f), "act_") {
+				act = read(t, e.path(f))
+				removeIfThere(t, e.path(f))
+				id := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+				return strings.ReplaceAll(asJSON(got), id, "ID"), strings.ReplaceAll(act, id, "ID")
+			}
+		}
+		t.Fatal("no act was written")
+		return "", ""
+	}
+	result, act := answer(stdio)
+	for f, text := range before {
+		write(t, e.path(f), text)
+	}
+	same(t, before, snapshot(t, e.root))
+	overHTTP, actOverHTTP := answer(http)
+	if result != overHTTP || act != actOverHTTP {
+		t.Errorf("over stdio:\n%s\n%s\nand over HTTP:\n%s\n%s", result, act, overHTTP, actOverHTTP)
+	}
+	has(t, act, "standing: standing", "author: "+ada)
+	hasNot(t, act, "harness", "model", "policy")
+}
 
 func TestTheViewIsOfferedWhereItCanBeShown(t *testing.T) {
 	e := approved(t, "a", c1)
@@ -377,17 +499,17 @@ func TestWhereNoViewCanBeShown(t *testing.T) {
 	e.init()
 	e.draft("a", "Do it.", c1)
 	state := open(t, e.viewing(), "a/v1").State
-	check := func(t *testing.T, cs *sdk.ClientSession, hidden bool) {
+	check := func(t *testing.T, cs *sdk.ClientSession, where string) {
 		t.Helper()
 		all := tools(t, cs)
-		if all["decide_ask"] == nil || hidden && (all["decide_ask_open"] != nil || all["decide_ask_answer"] != nil) {
+		if all["decide_ask"] == nil || all["decide_ask_open"] != nil || all["decide_ask_answer"] != nil {
 			t.Errorf("the tools are %v", all)
 		}
-		e.refuses(cs, "decide_ask", map[string]any{"version": "a/v1"}, "technes decide a/v1")
-		e.refuses(cs, "decide_ask_open", map[string]any{"version": "a/v1"}, "technes decide a/v1")
-		e.refuses(cs, "decide_ask_answer", map[string]any{"state": state, "standing": "standing"}, "technes decide")
+		e.refuses(cs, "decide_ask", map[string]any{"version": "a/v1"}, "technes decide a/v1 "+where+",")
+		e.refuses(cs, "decide_ask_open", map[string]any{"version": "a/v1"}, "technes decide a/v1 "+where+",")
+		e.refuses(cs, "decide_ask_answer", map[string]any{"state": state, "standing": "standing"}, "technes decide "+where+",")
 		text := cs.InitializeResult().Instructions
-		has(t, text, "running technes decide in a terminal")
+		has(t, text, "running technes decide "+where+".")
 		hasNot(t, text, "decide_ask")
 		list, err := cs.ListResources(context.Background(), nil)
 		if err != nil {
@@ -399,12 +521,25 @@ func TestWhereNoViewCanBeShown(t *testing.T) {
 			}
 		}
 	}
-	t.Run("a client without MCP Apps", func(t *testing.T) { check(t, e.connect(), true) })
-	t.Run("--no-ask", func(t *testing.T) { check(t, e.viewing("--no-ask"), true) })
+	const here, there = "in a terminal", "in a terminal where the workspace is"
+	t.Run("a client without MCP Apps", func(t *testing.T) { check(t, e.connect(), here) })
+	t.Run("--no-ask", func(t *testing.T) { check(t, e.viewing("--no-ask"), here) })
 	t.Run("over HTTP", func(t *testing.T) {
 		s := e.serve("secret")
 		s.views = true
-		check(t, s.session(t), true)
+		check(t, s.session(t), there)
+	})
+	t.Run("over HTTP with --ask-over-http, a client without MCP Apps", func(t *testing.T) {
+		s := e.asking()
+		// The state is one that this server issued.
+		state = open(t, s.session(t), "a/v1").State
+		s.views = false
+		check(t, s.session(t), there)
+	})
+	t.Run("over HTTP with --read-only", func(t *testing.T) {
+		s := e.serveWith("s3cret", mcp.Options{ReadOnly: true})
+		s.views = true
+		has(t, s.session(t).InitializeResult().Instructions, "running technes decide "+there+".")
 	})
 	t.Run("--read-only", func(t *testing.T) {
 		cs := e.viewing("--read-only")

@@ -26,9 +26,9 @@ type askState struct {
 	Purpose string `json:"purpose"`
 }
 
-// newStateKey is the key of this process, so that no client can present an
-// answer to a question that this server didn't ask.
-func newStateKey() []byte {
+// NewStateKey makes the key of a process, so that no client can present an
+// answer to a question that this process didn't ask. It is kept only in memory.
+func NewStateKey() []byte {
 	k := make([]byte, 32)
 	if _, err := rand.Read(k); err != nil {
 		panic(err)
