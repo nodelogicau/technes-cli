@@ -44,5 +44,5 @@ None.
   model can call.
 - **Hosting:** the `memory-workers` gateway doesn't serve technes yet. Turning this
   on there is separate work in that repository (see the design's open questions).
-- **intentions-cli** refuses its `terminus_ask` view over HTTP for the same reason,
-  so the spike's findings apply there too. That is also separate work.
+- **intentions-cli** refuses its `terminus_ask` view over HTTP too, but doesn't need
+  it in Claude on the web: `intention_firm` asks there with a form.

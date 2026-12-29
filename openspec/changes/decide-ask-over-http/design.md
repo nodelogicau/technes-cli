@@ -33,8 +33,10 @@ What else the log showed:
   names itself `claude-code` and the view's `Anthropic/ClaudeAI`, each with its own
   session. Both declare MCP Apps, so the server's own filter would list the
   app-only tools to the model's client. Only the host keeps them from the model.
-- The model's client also declares elicitation. Whether it shows a form wasn't
-  tried.
+- The model's client also declares elicitation. The spike didn't send a form, but
+  later that day intentions' `intention_firm` showed one in Claude on the web, over a
+  remote connector, and accepting it wrote the person's act. Desktop and a phone
+  weren't tried.
 - Claude Code in a terminal, using the same connector, doesn't declare MCP Apps, so
   the server already hides the tools from it and refuses them.
 - The clients tried protocol 2026-07-28 with `server/discover`, then used
@@ -59,11 +61,13 @@ Claude connects, sends `initialize`, and stops
 **Non-Goals:**
 - **Telling people apart.** technes has one person for each workspace and one token
   for each server. Signing people in is left to what is in front of it.
-- **Elicitation.** A form shows plain text. That suits a one-line question, not
-  withdrawn reasons and a diff.
-- **A decision page served by technes.** It wouldn't rely on the MCP host, but needs
-  its own sign-in for the person. It is the thing to build if a host stops keeping
-  app-only tools from its model.
+- **Elicitation.** It works over HTTP in Claude on the web, and doesn't rely on the
+  host keeping tools from its model. But a form shows plain text. That suits
+  intentions' one-line question, not withdrawn reasons and a diff, and seeing those
+  is the point of deciding. It is the first thing to fall back to if a host stops
+  keeping app-only tools from its model.
+- **A decision page served by technes.** It wouldn't rely on the MCP host at all, but
+  needs its own sign-in for the person. It is what is left if a form won't do.
 - **Deciding about a directory.** `decide_ask` still takes only a version.
 - **The 403 behind a proxy on the same machine** (see Risks). It affects all of MCP
   over HTTP, so it is a change of its own.
@@ -136,7 +140,8 @@ writing and the act are those of stdio. The act records no channel, as before.
 
 - **A host lets its model call app-only tools.** The model could then decide. → Off
   by default, the table of checked clients with dates, and a check to repeat when
-  Claude's apps change. If a host is found to allow it, turn the flag off there.
+  Claude's apps change. If a host is found to allow it, turn the flag off there, and ask
+  with a form instead (see Non-Goals).
 - **A shared token.** Everyone holding it can decide as the person. → Said in the
   help and README. Use it only where one person holds the token.
 - **A proxy that adds the token for others.** A gateway that lets automated services
