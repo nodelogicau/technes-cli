@@ -2,9 +2,7 @@
 
 ## Purpose
 Serving technes over HTTP with `technes serve --http`: MCP at `/mcp`, read-only REST views at `/api/v1/` with `--api`, a readiness probe at `/healthz`, a bearer token, and a graceful shutdown, so a hosted container can run one workspace.
-
 ## Requirements
-
 ### Requirement: Serving MCP over HTTP
 `technes serve --mcp --http ADDR` SHALL serve MCP Streamable HTTP at `/mcp` on `ADDR` (`host:port`; `:8080` means every interface) instead of over standard input and output. Each request to `/mcp` SHALL need `Authorization: Bearer <token>`, compared in constant time. The token SHALL be read from the trimmed contents of `--http-token-file`, else from `TECHNES_HTTP_TOKEN`, and never from a flag value. Each session's instructions SHALL be worked out when that session starts.
 
@@ -74,3 +72,15 @@ On SIGTERM or SIGINT, a server on HTTP SHALL stop accepting connections, let cal
 #### Scenario: A workspace with errors
 - **WHEN** `GET /api/v1/validate` is sent and the workspace has an error
 - **THEN** it gets 200 with the findings `technes validate --json` gives
+
+### Requirement: Asking over HTTP needs a token
+`technes serve --mcp --http ADDR --ask-over-http` SHALL refuse to start without a token, on a loopback address too, with exit 2 before it listens, naming `TECHNES_HTTP_TOKEN` and `--http-token-file`. The help of `serve` SHALL say that whoever holds the token can decide as the workspace's person.
+
+#### Scenario: Loopback without a token
+- **WHEN** `technes serve --mcp --http 127.0.0.1:8080 --ask-over-http` is run with no token
+- **THEN** it exits 2, names both ways to give a token, and listens on nothing
+
+#### Scenario: A client without the token
+- **WHEN** the server was started with `--ask-over-http` and a request to call `decide_ask_answer` carries no token, or a different one
+- **THEN** it gets 401 and nothing is written
+
